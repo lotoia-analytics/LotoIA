@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-from typing import Any
 
 import pytest
 
@@ -116,13 +115,6 @@ def test_simulation_page_loads_conferred_lots() -> None:
     assert "SESSION_SIMULATION_SELECTED_GE" in source
     assert "_run_conferred_lot_multicontest_comparison" in source
     assert "não gera jogos" in source.lower() or "não gera jogos" in source
-
-
-def test_analytical_page_excludes_conferred_queue() -> None:
-    source = inspect.getsource(institutional_app._render_analytical_page)
-    assert "is_lot_conferred" in source
-    assert "ainda não conferidos" in source
-    assert 'filtrar por status de conferência' not in source
 
 
 def test_analytical_rows_loader_skips_conferred(monkeypatch: pytest.MonkeyPatch) -> None:

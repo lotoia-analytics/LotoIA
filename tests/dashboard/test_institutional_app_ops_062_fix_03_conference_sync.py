@@ -243,7 +243,7 @@ def test_render_conference_blocks_without_valid_contest(monkeypatch: pytest.Monk
 
     messages = recorder.warnings + recorder.infos
     assert any(
-        "Nenhum concurso oficial válido encontrado no PostgreSQL" in message
+        "Nenhum resultado oficial encontrado no banco" in message
         for message in messages
     )
     conferir = next(button for button in recorder.buttons if button["label"] == "Conferir lote selecionado")

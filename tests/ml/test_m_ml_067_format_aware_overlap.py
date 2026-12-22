@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lotoia.ml.overlap_format_thresholds import (
+from lotoia.statistics.overlap_format_thresholds import (
     LEVEL_ATENCAO,
     LEVEL_BOM,
     LEVEL_CRITICO,

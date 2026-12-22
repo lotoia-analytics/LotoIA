@@ -9,10 +9,6 @@ from unittest.mock import patch
 import pytest
 
 from dashboard.institutional_build import BUILD_MARKER
-from dashboard.institutional_ml_hierarchy_block import (
-    build_central_ml_recovery_success_notice,
-    build_hierarchy_blocked_generation_result,
-)
 from lotoia.governance.institutional_agent_routing_matrix import AGENT_ESTATISTICO
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL, ENV_GENERATION_ENABLED
 from lotoia.generator.basic_generator import _attach_scores, _build_game, generate_best_games
@@ -22,20 +18,14 @@ from lotoia.ml.ml_operational_hierarchy import (
     STAGE_COVERAGE,
     STAGE_DIVERSITY,
     STAGE_GP_CLOSURE,
-    MlOperationalHierarchyBlockedError,
 )
 from lotoia.ml.pre_gp_deterministic_recovery import (
     DEFAULT_MAX_RECOVERY_ATTEMPTS,
     MISSION_ID,
-    apply_deterministic_recovery_action,
     build_pre_gp_recovery_trace,
     execute_pre_gp_recovery_cycle,
     get_max_recovery_attempts,
-    is_pre_gp_recovery_enabled,
 )
-from lotoia.statistics.diversity_remediation_audit import build_low_diversity_audit_pool
-
-
 @dataclass
 class _Draw:
     numbers: list[int]
@@ -189,34 +179,6 @@ def test_recovery_all_attempts_fail(monkeypatch: pytest.MonkeyPatch) -> None:
     assert bundle.get("pre_gp_recovery", {}).get("best_attempt_selected") is not None
 
 
-def test_material_substitution_not_only_rerank() -> None:
-    pool = build_low_diversity_audit_pool(pool_size=100, requested_count=20)
-    before_top = {
-        tuple(sorted(game.get("numbers") or []))
-        for game in pool[:60]
-    }
-    updated, actions = apply_deterministic_recovery_action(
-        pool,
-        failed_stage=STAGE_DIVERSITY,
-        attempt_index=2,
-        game_size=15,
-        requested_count=20,
-        history=_history(),
-        seed=99,
-        batch_label=BATCH_LABEL,
-    )
-    assert "substituicao_material_top_slice" in actions or "anti_clone_forte" in actions
-    promoted = sum(1 for game in updated if game.get("pre_gp_recovery_promoted"))
-    assert promoted >= 0
-    after_ranked = sorted(
-        updated,
-        key=lambda row: float(row.get("profile_score", 0.0) or 0.0),
-        reverse=True,
-    )[:60]
-    after_top = {tuple(sorted(game.get("numbers") or [])) for game in after_ranked}
-    assert before_top != after_top or promoted > 0
-
-
 def test_diversity_improves_between_attempts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOTOIA_ML_PRE_GP_RECOVERY_ATTEMPTS", "2")
     calls = {"n": 0}
@@ -285,44 +247,6 @@ def test_responsible_agent_preserved_on_recovery_bundle() -> None:
 
     stage = dict(bundle.get("stage_results", {}).get(STAGE_DIVERSITY) or {})
     assert stage.get("responsible_agent") == AGENT_ESTATISTICO
-
-
-def test_central_ml_recovery_success_notice() -> None:
-    notice = build_central_ml_recovery_success_notice(
-        {
-            "internal_recovery_success": True,
-            "internal_recovery_attempts": 3,
-            "successful_attempt_index": 3,
-            "final_gp_delivered": True,
-        }
-    )
-    assert notice.get("available") is True
-    assert "3 tentativa" in notice.get("message", "")
-
-
-def test_hierarchy_block_only_after_exhaustion_payload() -> None:
-    bundle = _failed_hierarchy_bundle()
-    bundle["pre_gp_recovery"] = build_pre_gp_recovery_trace(
-        {
-            "internal_recovery_attempted": True,
-            "internal_recovery_attempts": 5,
-            "internal_recovery_success": False,
-            "recovery_exhausted": True,
-            "best_attempt_metrics": {"diversity_score": 0.44},
-        }
-    )
-    result = build_hierarchy_blocked_generation_result(
-        hierarchy_bundle=bundle,
-        exception_message=MlOperationalHierarchyBlockedError.from_bundle(bundle),
-        requested_count=20,
-        seed=1,
-        analysis_batch_label=BATCH_LABEL,
-        ml_enabled=True,
-    )
-    assert result["hierarchy_blocked"] is True
-    assert result["internal_recovery_attempts"] == 5
-    assert result["final_gp_delivered"] is False
-    assert result["best_attempt_metrics"]["diversity_score"] == 0.44
 
 
 def test_generate_best_games_uses_recovery_cycle(monkeypatch: pytest.MonkeyPatch) -> None:

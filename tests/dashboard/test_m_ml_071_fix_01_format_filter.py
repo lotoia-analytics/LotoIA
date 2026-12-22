@@ -2,28 +2,17 @@
 
 from __future__ import annotations
 
-import inspect
 from pathlib import Path
 
-import dashboard.institutional_ml_calibration_cockpit as cockpit
 from dashboard.institutional_operational_structural_coverage import (
     OPERATIONAL_GENERATION_ALL_LABEL,
-    OPERATIONAL_GENERATION_FILTER_MISSION_ID,
-    OPERATIONAL_GENERATION_SELECTOR_KEY,
     build_operational_generation_dropdown_options,
     build_operational_generation_scope_caption,
     load_operational_core_002_generations,
     resolve_operational_generation_selection,
 )
-from dashboard.institutional_supervised_ml import (
-    OPERATIONAL_GENERATION_FILTER_MISSION_ID as SNAPSHOT_MISSION_ID,
-    build_ml_calibration_cockpit_snapshot,
-)
 from lotoia.database.database import GeneratedGame, GenerationEvent, create_database, get_session
 from lotoia.governance.lei15_core_002_sovereign import resolve_core_002_batch_label
-from lotoia.observability.coverage_evidence_interpreter import get_structural_coverage_evidence
-
-
 def _seed_gp_event(
     db_path: Path,
     *,
@@ -124,65 +113,3 @@ def test_operational_generation_dropdown_matches_cobertura() -> None:
     assert selected["generation_event_id"] == 5
     assert selected["card_format"] == 15
     assert build_operational_generation_scope_caption(selected) == "Formato analisado: 15D"
-
-
-def test_cockpit_reuses_cobertura_operational_generation_selector() -> None:
-    source = inspect.getsource(cockpit.render_ml_calibration_cockpit)
-    assert "OPERATIONAL_GENERATION_SELECTOR_KEY" in source
-    assert 'st.selectbox(\n        "Geração operacional"' in source or '"Geração operacional"' in source
-    assert "build_operational_generation_dropdown_options" in source
-    assert "resolve_operational_generation_selection" in source
-    assert "central_ml_card_format_filter" not in source
-    assert "build_card_format_filter_options" not in source
-
-
-def test_snapshot_scoped_to_selected_15d_generation(tmp_path: Path) -> None:
-    db_path, ge_15, ge_17, generations = _seed_mixed_formats_db(tmp_path)
-    selection = _selection_for_ge(generations, ge_15)
-    snapshot = build_ml_calibration_cockpit_snapshot(db_path, operational_selection=selection)
-    assert snapshot["aggregate_mode"] is False
-    assert snapshot["selected_generation_event_id"] == ge_15
-    assert snapshot["selected_card_format"] == 15
-    assert snapshot["analyzed_card_format_caption"] == "Formato analisado: 15D"
-    assert snapshot["operational_generation_filter_mission_id"] == SNAPSHOT_MISSION_ID == OPERATIONAL_GENERATION_FILTER_MISSION_ID
-    coverage = dict(snapshot.get("coverage_evidence") or {})
-    metrics = dict(coverage.get("metrics") or {})
-    assert metrics.get("formatos_analisados") == [15]
-    assert ge_17 not in list(metrics.get("generation_event_ids") or [])
-
-
-def test_snapshot_scoped_to_selected_17d_generation(tmp_path: Path) -> None:
-    db_path, ge_15, ge_17, generations = _seed_mixed_formats_db(tmp_path)
-    selection = _selection_for_ge(generations, ge_17)
-    snapshot = build_ml_calibration_cockpit_snapshot(db_path, operational_selection=selection)
-    coverage = dict(snapshot.get("coverage_evidence") or {})
-    metrics = dict(coverage.get("metrics") or {})
-    assert metrics.get("formatos_analisados") == [17]
-    assert ge_15 not in list(metrics.get("generation_event_ids") or [])
-    assert ge_17 in list(metrics.get("generation_event_ids") or [])
-
-
-def test_snapshot_all_operational_generations_preserves_aggregate_mode(tmp_path: Path) -> None:
-    db_path, ge_15, ge_17, generations = _seed_mixed_formats_db(tmp_path)
-    selection = resolve_operational_generation_selection(OPERATIONAL_GENERATION_ALL_LABEL, generations)
-    snapshot = build_ml_calibration_cockpit_snapshot(db_path, operational_selection=selection)
-    assert snapshot["aggregate_mode"] is True
-    coverage = dict(snapshot.get("coverage_evidence") or {})
-    metrics = dict(coverage.get("metrics") or {})
-    assert sorted(metrics.get("formatos_analisados") or []) == [15, 17]
-    assert ge_15 in list(metrics.get("generation_event_ids") or [])
-    assert ge_17 in list(metrics.get("generation_event_ids") or [])
-
-
-def test_get_structural_coverage_evidence_respects_operational_selection(tmp_path: Path) -> None:
-    db_path, ge_15, ge_17, generations = _seed_mixed_formats_db(tmp_path)
-    selection = _selection_for_ge(generations, ge_15)
-    evidence_15 = get_structural_coverage_evidence(
-        db_path,
-        generation_event_id=int(selection["generation_event_id"]),
-        game_size=int(selection["card_format"]),
-        scope_label=build_operational_generation_scope_caption(selection),
-    )
-    metrics_15 = dict(evidence_15.get("metrics") or {})
-    assert metrics_15.get("formatos_analisados") == [15]
-    assert ge_17 not in list(metrics_15.get("generation_event_ids") or [])

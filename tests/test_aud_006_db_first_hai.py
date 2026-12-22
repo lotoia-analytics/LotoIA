@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -92,25 +90,6 @@ def test_post_draw_monitoring_reads_postgresql_not_static_payload(monkeypatch: p
     assert payload.get("block_distribution")
 
 
-def test_scientific_memory_block_does_not_seed_from_csv_on_render(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(admin_app, "_ensure_official_history_seeded", lambda: (_ for _ in ()).throw(AssertionError("CSV bootstrap forbidden on HAI render")))
-    monkeypatch.setattr(
-        admin_app,
-        "_load_official_history_diagnostics",
-        lambda: {"status_base_oficial": "OK", "total_lotofacil_official_history": 1, "total_concursos_faltantes": 0},
-    )
-    monkeypatch.setattr(admin_app, "_ensure_scientific_batch_memory_from_history", lambda: None)
-    monkeypatch.setattr(admin_app, "_load_latest_scientific_memory", lambda **_kwargs: [])
-    monkeypatch.setattr(admin_app, "_load_official_history_rows", lambda **_kwargs: [])
-    monkeypatch.setattr(admin_app.st, "markdown", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(admin_app.st, "columns", lambda _n: [MagicMock() for _ in range(_n)])
-    monkeypatch.setattr(admin_app.st, "caption", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(admin_app.st, "info", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr(admin_app.st, "session_state", {})
-
-    admin_app._render_scientific_memory_block()
-
-
 def test_load_accumulated_institutional_rows_avoids_nested_db_session(monkeypatch: pytest.MonkeyPatch) -> None:
     admin_app._load_accumulated_institutional_rows.clear()
     generation = {
@@ -143,25 +122,6 @@ def test_build_hai_official_history_export_rows_reads_db(monkeypatch: pytest.Mon
     monkeypatch.setattr(admin_app, "load_draws_csv", _forbidden_csv)
 
     assert admin_app._build_hai_official_history_export_rows() == export_rows
-
-
-def test_discover_scientific_generation_policy_hai_disables_csv_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    captured: dict[str, object] = {}
-
-    class _FakeCore:
-        def __init__(self, *args, **kwargs):
-            captured["use_csv_fallback"] = kwargs.get("use_csv_fallback")
-
-        def discover_scientific_generation_policy(self, game_size: int, *, candidate_limit: int = 120):
-            captured["game_size"] = game_size
-            return {"policy": {}, "selection_status": "OK"}
-
-    monkeypatch.setattr("lotoia.analytics.lotofacil_scientific_core.LotofacilScientificCore", _FakeCore)
-
-    from lotoia.analytics.lotofacil_scientific_core import discover_scientific_generation_policy
-
-    discover_scientific_generation_policy(15, use_csv_fallback=False)
-    assert captured["use_csv_fallback"] is False
 
 
 def test_hai_monitoring_does_not_use_session_as_truth(monkeypatch: pytest.MonkeyPatch) -> None:

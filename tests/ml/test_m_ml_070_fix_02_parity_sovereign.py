@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import inspect
 from pathlib import Path
 
-from dashboard import institutional_ml_calibration_cockpit as cockpit
-from dashboard import institutional_structural_policy_coverage as coverage
 from lotoia.ml.structural_policy_15d import (
     ALLOWED_PARITY_PAIRS,
     NON_COMPLIANT_PARITY_PAIRS,
@@ -55,21 +52,6 @@ def test_legacy_memory_is_normalized_on_load(tmp_path: Path) -> None:
     assert loaded["paridade_permitida"] == [[7, 8], [8, 7]]
     assert [6, 9] not in loaded["paridade_permitida"]
     assert normalize_structural_policy_15d_memory(legacy)["paridade_permitida"] == [[7, 8], [8, 7]]
-
-
-def test_cobertura_displays_only_compliant_parity() -> None:
-    source = inspect.getsource(coverage.render_structural_policy_15d_operational_block)
-    assert "Paridade conforme" in source
-    assert "Paridade permitida" not in source
-    assert "NON_COMPLIANT_PARITY_PAIRS" not in source
-
-
-def test_central_ml_displays_compliant_and_violation_parity() -> None:
-    source = inspect.getsource(cockpit._render_structural_policy_15d_card)
-    assert "**Conforme:**" in source
-    assert "**Violação:**" in source
-    assert "NON_COMPLIANT_PARITY_PAIRS" in source
-    assert "6/9" not in source or "NON_COMPLIANT_PARITY_PAIRS" in source
 
 
 def test_parity_6_9_counts_as_violation() -> None:

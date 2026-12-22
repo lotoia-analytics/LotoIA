@@ -10,7 +10,7 @@ from lotoia.ml.ml_operational_hierarchy import (
     resolve_min_coverage_for_count,
     resolve_min_pool_compliance_rate,
 )
-from lotoia.ml.overlap_format_thresholds import (
+from lotoia.statistics.overlap_format_thresholds import (
     DIVERSITY_LOW_THRESHOLD,
     resolve_diversity_low_threshold,
 )

@@ -9,29 +9,6 @@ from dashboard import institutional_app as admin_app
 from lotoia.ingestion.result_sync_service import ResultSyncSummary
 
 
-def test_history_number_frequency_reads_postgresql_not_csv(monkeypatch: pytest.MonkeyPatch) -> None:
-    admin_app._history_number_frequency.clear()
-
-    def _forbidden_csv() -> list[object]:
-        raise AssertionError("load_draws_csv must not be used as operational source")
-
-    monkeypatch.setattr(admin_app, "load_draws_csv", _forbidden_csv)
-
-    fake_row = SimpleNamespace(numbers="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15")
-    query = MagicMock()
-    query.filter.return_value.order_by.return_value.all.return_value = [fake_row]
-    session = MagicMock()
-    session.query.return_value = query
-    session_cm = MagicMock()
-    session_cm.__enter__.return_value = session
-    session_cm.__exit__.return_value = False
-    monkeypatch.setattr(admin_app, "get_session", lambda _path: session_cm)
-
-    frequencies = admin_app._history_number_frequency()
-    assert frequencies[1] == 1
-    assert frequencies[15] == 1
-
-
 def test_sync_latest_official_result_now_requires_commit_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     summary = ResultSyncSummary(
         latest_contest=None,

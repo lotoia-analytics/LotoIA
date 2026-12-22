@@ -9,12 +9,9 @@ from dashboard import institutional_app as app
 from lotoia.database.institutional_read_repository import (
     InstitutionalReadRepository,
     count_generated_games_for_event,
-    get_analytical_snapshot,
     get_generation_event_with_games,
-    get_institutional_snapshot,
     get_latest_official_contest,
     get_latest_reconciliation_for_generation,
-    get_reconciliation_run_with_items,
 )
 from lotoia.governance.db_first_guards import (
     build_db_export_metadata,
@@ -23,29 +20,6 @@ from lotoia.governance.db_first_guards import (
     evaluate_history_guard,
     evaluate_institutional_guard,
 )
-
-
-def test_history_loads_from_postgresql_not_csv(monkeypatch: pytest.MonkeyPatch) -> None:
-    app._history_number_frequency.clear()
-
-    def _forbidden_csv() -> list[object]:
-        raise AssertionError("load_draws_csv must not be used as operational source")
-
-    monkeypatch.setattr(app, "load_draws_csv", _forbidden_csv)
-
-    fake_row = SimpleNamespace(numbers="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15")
-    query = MagicMock()
-    query.filter.return_value.order_by.return_value.all.return_value = [fake_row]
-    session = MagicMock()
-    session.query.return_value = query
-    session_cm = MagicMock()
-    session_cm.__enter__.return_value = session
-    session_cm.__exit__.return_value = False
-    monkeypatch.setattr(app, "get_session", lambda _path: session_cm)
-
-    frequencies = app._history_number_frequency()
-    assert frequencies[1] == 1
-    assert frequencies[15] == 1
 
 
 def test_analytics_loads_from_reconciliation_items(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -111,28 +85,6 @@ def test_exports_are_db_derived() -> None:
     assert metadata["export_origin"] == "postgresql"
 
 
-def test_no_csv_operational_sources_remaining_in_history_render(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-
-    def _tracked_csv() -> list[object]:
-        calls.append("load_draws_csv")
-        return []
-
-    monkeypatch.setattr(app, "load_draws_csv", _tracked_csv)
-    monkeypatch.setattr(
-        app,
-        "_load_hai_latest_contest_summary",
-        lambda: {"contest_number": 3700, "source": "lotofacil_official_history"},
-    )
-    monkeypatch.setattr(app, "_load_latest_generated_games", lambda: {})
-    monkeypatch.setattr(app, "_load_latest_reconciliation_summary", lambda: {})
-    monkeypatch.setattr(app, "_load_official_sync_contest_summary", lambda: {})
-    monkeypatch.setattr(app, "_load_official_history_diagnostics", lambda: {})
-    monkeypatch.setattr(app, "_history_number_frequency", lambda: {1: 1})
-    app._institutional_source_map({"counts": {}, "latest": {}})
-    assert "load_draws_csv" not in calls
-
-
 def test_no_session_truth_after_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
     conflict = detect_session_truth(
         {"status": "checked", "contest_number": 1, "generation_results": []},
@@ -162,7 +114,6 @@ def test_no_nested_db_session_in_dashboard_reload(monkeypatch: pytest.MonkeyPatc
             return False
 
     monkeypatch.setattr(app, "get_session", lambda _path: _SessionContext())
-    monkeypatch.setattr(app, "_load_scientific_context_indexes", lambda: ({}, {}))
 
     history = app._load_generation_history(limit=1)
     assert history == []

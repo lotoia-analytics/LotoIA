@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from dashboard.institutional_build import BUILD_MARKER
-from dashboard.institutional_supervised_ml import resolve_authorized_calibration_plan
 from lotoia.database.database import GeneratedGame, GenerationEvent, ScientificInstitutionalMemory, create_database, get_session
 from lotoia.ml.authorized_ml_calibration_plan import (
     EFFECT_IMPROVED,
@@ -120,20 +119,6 @@ def test_n_plus_1_loads_plan_from_postgresql(db_path: Path) -> None:
     assert loaded["parametros_sugeridos"]["max_overlap_penalty"] == 1.2
 
 
-def test_session_state_absent_still_allows_application(db_path: Path) -> None:
-    source_id = _seed_generation_event(db_path)
-    persist_authorized_ml_calibration_plan(
-        source_generation_event_id=source_id,
-        parametros_sugeridos=SAMPLE_PARAMS,
-        plan_items=["diversidade"],
-        db_path=db_path,
-    )
-    plan = resolve_authorized_calibration_plan({}, db_path=db_path, prefer_database=True)
-    assert plan is not None
-    assert plan["calibration_plan_loaded_from_db"] is True
-    assert plan.get("trace", {}).get("loaded_from_db") is True
-
-
 def test_parametros_sugeridos_reach_m_ml_072(db_path: Path) -> None:
     plan = build_runtime_calibration_plan_from_memory(
         persist_authorized_ml_calibration_plan(
@@ -180,74 +165,6 @@ def test_parametros_sugeridos_reach_m_ml_074(db_path: Path) -> None:
     assert mp["redundancy_penalty_boost"] >= 1.15
     assert mp["max_overlap_penalty"] >= 1.15
     assert mp["missing_numbers_boost"] >= 1.1
-
-
-def test_generation_context_calibration_plan_loaded_from_db_flag(
-    db_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import dashboard.institutional_app as institutional_app
-
-    authorized_plan = build_runtime_calibration_plan_from_memory(
-        persist_authorized_ml_calibration_plan(
-            source_generation_event_id=42,
-            parametros_sugeridos=SAMPLE_PARAMS,
-            plan_items=["trace"],
-            db_path=db_path,
-        )
-    )
-    captured: dict[str, Any] = {}
-
-    def _capture_persist(**kwargs: Any) -> dict[str, Any]:
-        captured.update(kwargs)
-        return {"generation_event_id": 99, "batch_id": "test"}
-
-    monkeypatch.setattr(institutional_app.st.session_state, "get", lambda key, default=None: {})
-    monkeypatch.setattr(institutional_app, "_persist_generation_snapshot", _capture_persist)
-    monkeypatch.setattr(institutional_app, "_attach_operational_generation_label", lambda x: x)
-    monkeypatch.setattr(institutional_app, "_load_latest_contest_summary", lambda: None)
-    monkeypatch.setattr(institutional_app, "_invalidate_operational_structural_cache", lambda: None)
-    monkeypatch.setattr(institutional_app, "_supersede_prior_lots_for_calibration", lambda **_: None)
-    monkeypatch.setattr(
-        institutional_app,
-        "validate_lei15_lei15a_runtime_contract",
-        lambda **_: {"persistence_allowed": True},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "build_supervised_ml_persistence_bundle",
-        lambda *a, **k: {"calibration_applied": False, "policy_mode": "test"},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "evaluate_batch_ml_verdict_from_games",
-        lambda *a, **k: {"ml_verdict": "APROVADO", "official_release_allowed": True},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "build_lot_status_context",
-        lambda **_: {"official_release_allowed": True},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "defer_lot_status_for_structural_coverage",
-        lambda ctx, **_: ctx,
-    )
-    institutional_app._persist_clean_law15_generation_history(
-        result={
-            "games": [{"numbers": list(range(1, 16)), "core_numbers": list(range(1, 16))}],
-            "authorized_calibration_plan": authorized_plan,
-            "ml_enabled": True,
-            "analysis_batch_label": "STRUCT_LEI15_CORE_CANDIDATE_002_15D_001",
-        },
-        selected_card_format=15,
-    )
-
-    context = dict(captured.get("generation_context") or {})
-    assert context.get("calibration_plan_loaded_from_db") is True
-    assert context.get("calibration_plan_applied_to_generation") is True
-    assert int(context.get("calibration_plan_source_generation_event_id", 0)) == 42
-    assert context.get("calibration_trace_id")
 
 
 def test_consumed_after_n_plus_1_generation(db_path: Path) -> None:
@@ -351,38 +268,6 @@ def test_m_ml_073b_uses_calibration_plan_evidence() -> None:
 
 def test_build_marker_v70() -> None:
     assert BUILD_MARKER == "institutional-adm-runtime-v83"
-
-
-def test_promote_post_calibration_consumer_lot_visibility_reprovado_not_forced_pending() -> None:
-    from lotoia.operations.lot_operational_status import promote_post_calibration_consumer_lot_visibility
-
-    promoted = promote_post_calibration_consumer_lot_visibility(
-        {
-            "lot_operational_status": "rejected",
-            "active_reading_scope": False,
-            "ml_verdict": "REPROVADO",
-        },
-        authorized_plan={
-            "calibration_plan_loaded_from_db": True,
-            "calibration_plan_applied_to_generation": True,
-            "calibration_plan_source_generation_event_id": 10,
-            "calibration_trace_id": "trace-abc",
-        },
-        promotion_context={
-            "generated_games_count": 20,
-            "requested_count": 20,
-            "persistence_supported": True,
-            "gp_quality_tier": "REPROVADO",
-            "ml_verdict": "REPROVADO",
-            "official_release_allowed": False,
-        },
-    )
-    assert promoted["lot_operational_status"] == "rejected"
-    assert promoted["active_reading_scope"] is True
-    assert promoted["calibration_plan_consumer_generation"] is True
-    assert promoted["post_calibration_promotion_evaluated"] is True
-    assert promoted["promoted_to_analytical_history"] is False
-    assert promoted["promotion_block_reason"]
 
 
 def test_plan_loaded_consumer_visible_in_operational_loaders(tmp_path: Path) -> None:

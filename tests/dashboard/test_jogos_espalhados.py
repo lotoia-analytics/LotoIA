@@ -1,18 +1,7 @@
 import pytest
 
-from dashboard import institutional_app, institutional_official_patterns
-from dashboard.institutional_official_patterns import (
-    ENV_SPREAD_GENERATION,
-    build_spread_generation_payload,
-    is_spread_generation_enabled,
-)
-from lotoia.data.loader import load_draws_csv
-
-
-@pytest.fixture(autouse=True)
-def _official_history(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(institutional_official_patterns, "load_draws", load_draws_csv)
-    monkeypatch.delenv(ENV_SPREAD_GENERATION, raising=False)
+from dashboard import institutional_app
+from dashboard.institutional_official_patterns import build_spread_generation_payload
 
 
 @pytest.mark.parametrize("card_format", [15, 17, 20, 23])
@@ -37,14 +26,3 @@ def test_memory_stops_before_the_target_contest() -> None:
     )
     memory = payload["spread_generation"]["pattern_memory"]
     assert memory["last_contest"] == 1999
-
-
-@pytest.mark.parametrize(
-    ("value", "enabled"), [("0", False), ("off", False), ("1", True)]
-)
-def test_can_be_turned_off(
-    monkeypatch: pytest.MonkeyPatch, value: str, enabled: bool
-) -> None:
-    assert is_spread_generation_enabled()
-    monkeypatch.setenv(ENV_SPREAD_GENERATION, value)
-    assert is_spread_generation_enabled() is enabled

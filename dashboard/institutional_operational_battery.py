@@ -13,7 +13,7 @@ MISSION_ID = "M-OPS-289"
 BATTERY_CONFERENCE_MISSION_ID = "M-OPS-289A"
 BATTERY_MEMORY_FIX_MISSION_ID = "M-OPS-290"
 OPERATIONAL_BATTERY_ALL_ID = "ALL"
-OPERATIONAL_BATTERY_ALL_LABEL = "Todos — baterias operacionais CORE_002"
+OPERATIONAL_BATTERY_ALL_LABEL = "Todos os lotes"
 
 
 def normalize_generation_event_ids(values: Sequence[Any] | None) -> list[int]:
@@ -136,11 +136,12 @@ def format_operational_battery_label(battery: Mapping[str, Any]) -> str:
     if str(battery.get("battery_id") or "") == OPERATIONAL_BATTERY_ALL_ID:
         return OPERATIONAL_BATTERY_ALL_LABEL
     ge_ids = generation_ids_from_group(battery)
-    battery_id = str(battery.get("battery_id") or battery.get("batch_id") or "—")
     total_games = int(battery.get("total_games", 0) or len(battery.get("games") or []))
-    status = str(battery.get("lot_operational_status") or battery.get("conference_status") or "—")
-    created = str(battery.get("created_at") or "")[:10]
-    return f"Bateria {battery_id} — {len(ge_ids)} gerações — {total_games} jogos — {status} — {created}"
+    year, _, rest = str(battery.get("created_at") or "")[:10].partition("-")
+    month, _, day = rest.partition("-")
+    lots = ", ".join(str(ge_id) for ge_id in ge_ids) or "—"
+    created = f", {day}/{month}/{year}" if day else ""
+    return f"Lote {lots}: {total_games} cartões{created}"
 
 
 def _hit_value(game: Mapping[str, Any]) -> int:

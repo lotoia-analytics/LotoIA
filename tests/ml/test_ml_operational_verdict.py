@@ -13,7 +13,7 @@ from lotoia.ml.ml_operational_verdict import (
     is_ml_official_release_allowed,
     is_ml_verdict_blocking,
 )
-from lotoia.ml.overlap_format_thresholds import evaluate_format_overlap_verdict
+from lotoia.statistics.overlap_format_thresholds import evaluate_format_overlap_verdict
 
 
 def test_build_marker_v56() -> None:

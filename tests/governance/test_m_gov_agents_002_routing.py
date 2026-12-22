@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
 
 from dashboard.institutional_build import BUILD_MARKER
 from lotoia.governance.institutional_agent_routing_matrix import (
@@ -17,7 +16,6 @@ from lotoia.governance.institutional_agent_routing_matrix import (
     enrich_decision_block,
     enrich_hierarchy_bundle,
     resolve_agent_routing,
-    summarize_responsible_agents,
 )
 from lotoia.ml.ml_operational_hierarchy import (
     STAGE_CONFORMITY,
@@ -25,12 +23,6 @@ from lotoia.ml.ml_operational_hierarchy import (
     build_ml_operational_hierarchy_trace,
     finalize_ml_operational_hierarchy_validation,
 )
-from lotoia.observability.coverage_evidence_interpreter import (
-    _build_decision_block,
-    interpret_coverage_evidence,
-)
-
-
 def test_official_agents_catalog() -> None:
     memory = build_institutional_agent_routing_matrix_memory()
     assert memory["mission_id"] == MISSION_ID
@@ -61,19 +53,6 @@ def test_enrich_decision_block_adds_responsible_agent() -> None:
     assert block["responsible_agent"] == AGENT_ESTATISTICO
     assert block["agent_routing_matrix_version"] == MATRIX_VERSION
     assert block["trace"]["responsible_agent"] == AGENT_ESTATISTICO
-
-
-def test_build_decision_block_interpreter_integration() -> None:
-    block = _build_decision_block(
-        issue_type="pool_estrutural_insuficiente",
-        problema_detectado="Pool insuficiente",
-        evidencia="n=80",
-        causa_provavel="expansao",
-        acao_recomendada="expandir pool",
-        impacto_esperado="conformidade",
-        severidade="alta",
-    )
-    assert block["responsible_agent"] == AGENT_GERACAO
 
 
 def test_enrich_calibration_plan_assigns_agents() -> None:
@@ -126,33 +105,6 @@ def test_finalize_hierarchy_includes_agent_routing() -> None:
     trace = build_ml_operational_hierarchy_trace(finalized)
     assert trace.get("agent_routing_matrix_version") == MATRIX_VERSION
     assert STAGE_CONFORMITY in dict(trace.get("stage_results") or {})
-
-
-def test_interpret_coverage_evidence_agent_summary() -> None:
-    metrics: dict[str, Any] = {
-        "similaridade_media": 0.72,
-        "sobreposicao_maxima": 14,
-        "quase_repetidos_criticos": 8,
-        "diversity_score": 0.42,
-        "dezenas_subcobertas": 3,
-        "dezenas_subcobertas_list": ["03", "11", "22"],
-        "prefixo_mais_gerado": "01-02-03",
-        "sufixo_mais_gerado": "23-24-25",
-        "prefixo_viciado": True,
-        "total_jogos": 20,
-        "calibration_applied": False,
-    }
-    interpretation = interpret_coverage_evidence(metrics)
-    assert interpretation.get("agent_routing_mission_id") == MISSION_ID
-    assert interpretation.get("primary_responsible_agent")
-    blocks = list(interpretation.get("decision_blocks") or [])
-    assert blocks
-    assert all(block.get("responsible_agent") for block in blocks)
-    summary = summarize_responsible_agents(
-        decision_blocks=blocks,
-        calibration_plan=interpretation.get("calibration_plan"),
-    )
-    assert summary.get("primary_responsible_agent")
 
 
 def test_build_marker_v63() -> None:

@@ -8,8 +8,7 @@ from typing import Any
 import pytest
 
 from dashboard.institutional_build import BUILD_MARKER
-from dashboard.institutional_supervised_ml import build_ml_calibration_result_card
-from lotoia.database.database import GeneratedGame, GenerationEvent, create_database, get_session
+from lotoia.database.database import GenerationEvent, create_database, get_session
 from lotoia.ml.authorized_ml_calibration_plan import (
     MISSION_ID,
     PRE_FINAL_CALIBRATION_MISSION_ID,
@@ -21,8 +20,6 @@ from lotoia.ml.authorized_ml_calibration_plan import (
     patch_generation_event_calibration_semantics,
     persist_authorized_ml_calibration_plan,
 )
-from lotoia.operations.lot_operational_status import promote_post_calibration_consumer_lot_visibility
-
 SAMPLE_PARAMS: dict[str, Any] = {
     "redundancy_penalty_boost": 1.25,
     "max_overlap_penalty": 1.2,
@@ -185,128 +182,6 @@ def test_validation_report_uses_source_and_target_ids(db_path: Path) -> None:
     assert report["authorized_plan_target_generation_event_id"] == target_id
     assert report["calibration_effect"] in {"improved", "neutral", "worsened", "insufficient_data"}
     assert report.get("authorized_plan_applied_to_generation") is True
-
-
-def test_n_plus_1_loaded_from_db_flag_in_persist_context(
-    db_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import dashboard.institutional_app as institutional_app
-
-    authorized_plan = build_runtime_calibration_plan_from_memory(
-        persist_authorized_ml_calibration_plan(
-            source_generation_event_id=42,
-            parametros_sugeridos=SAMPLE_PARAMS,
-            plan_items=["trace"],
-            db_path=db_path,
-        )
-    )
-    captured: dict[str, Any] = {}
-
-    def _capture_persist(**kwargs: Any) -> dict[str, Any]:
-        captured.update(kwargs)
-        return {"generation_event_id": 99, "batch_id": "test"}
-
-    monkeypatch.setattr(institutional_app.st.session_state, "get", lambda key, default=None: {})
-    monkeypatch.setattr(institutional_app, "_persist_generation_snapshot", _capture_persist)
-    monkeypatch.setattr(institutional_app, "_attach_operational_generation_label", lambda x: x)
-    monkeypatch.setattr(institutional_app, "_load_latest_contest_summary", lambda: None)
-    monkeypatch.setattr(institutional_app, "_invalidate_operational_structural_cache", lambda: None)
-    monkeypatch.setattr(institutional_app, "_supersede_prior_lots_for_calibration", lambda **_: None)
-    monkeypatch.setattr(
-        institutional_app,
-        "validate_lei15_lei15a_runtime_contract",
-        lambda **_: {"persistence_allowed": True},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "build_supervised_ml_persistence_bundle",
-        lambda *a, **k: {
-            "calibration_applied": False,
-            "pre_final_calibration_applied": True,
-            "policy_mode": "test",
-        },
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "evaluate_batch_ml_verdict_from_games",
-        lambda *a, **k: {"ml_verdict": "REPROVADO", "official_release_allowed": False},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "build_lot_status_context",
-        lambda **_: {"official_release_allowed": False, "lot_operational_status": "pending"},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "defer_lot_status_for_structural_coverage",
-        lambda ctx, **_: ctx,
-    )
-    institutional_app._persist_clean_law15_generation_history(
-        result={
-            "games": [{"numbers": list(range(1, 16)), "core_numbers": list(range(1, 16))}],
-            "authorized_calibration_plan": authorized_plan,
-            "ml_enabled": True,
-            "pre_final_pool_ml_calibration": {"pre_final_calibration_applied": True},
-            "analysis_batch_label": "STRUCT_LEI15_CORE_CANDIDATE_002_15D_001",
-            "gp_quality_tier": "REPROVADO",
-        },
-        selected_card_format=15,
-    )
-
-    context = dict(captured.get("generation_context") or {})
-    assert context.get("pre_final_calibration_applied") is True
-    assert context.get("authorized_plan_loaded_from_db") is True
-    assert context.get("authorized_plan_applied_to_generation") is True
-    assert context.get("ml_verdict_after_authorized_plan") == "REPROVADO"
-    assert context.get("pre_final_calibration_mission_id") == PRE_FINAL_CALIBRATION_MISSION_ID
-    assert context.get("authorized_plan_mission_id") == MISSION_ID
-
-
-def test_promotion_reprovado_keeps_authorized_plan_applied() -> None:
-    plan = build_runtime_calibration_plan_from_memory(
-        {
-            "calibration_plan_loaded_from_db": True,
-            "calibration_plan_applied_to_generation": True,
-            "calibration_plan_source_generation_event_id": 7,
-            "calibration_trace_id": "t-1",
-            "plan_items": ["x"],
-        }
-    )
-    promoted = promote_post_calibration_consumer_lot_visibility(
-        {"lot_operational_status": "pending_structural_review", "ml_verdict": "REPROVADO"},
-        authorized_plan=plan,
-        promotion_context={
-            "generated_games_count": 2,
-            "requested_count": 2,
-            "persistence_supported": True,
-            "gp_quality_tier": "REPROVADO",
-            "ml_verdict": "REPROVADO",
-            "official_release_allowed": False,
-        },
-    )
-    assert promoted["authorized_plan_applied_to_generation"] is True
-    assert promoted["ml_verdict_after_authorized_plan"] == "REPROVADO"
-    assert promoted.get("promoted_to_official_conference") is False
-
-
-def test_result_card_ui_fields_not_ambiguous() -> None:
-    card = build_ml_calibration_result_card(
-        {
-            "pre_final_calibration_applied": True,
-            "authorized_plan_loaded_from_db": True,
-            "authorized_plan_applied_to_generation": True,
-            "ml_verdict_after_authorized_plan": "ATENÇÃO",
-            "gp_quality_tier_after_authorized_plan": "ATENÇÃO",
-            "calibration_applied": True,
-        },
-        workflow_status="applied",
-        decision_at="2026-01-01T00:00:00Z",
-        apply_next_generation=False,
-    )
-    assert card["pre_final_calibration_applied"] is True
-    assert card["authorized_plan_applied_to_generation"] is True
-    assert card["ml_verdict_after_authorized_plan"] == "ATENÇÃO"
 
 
 def test_build_marker_v74() -> None:

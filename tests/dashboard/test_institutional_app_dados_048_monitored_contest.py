@@ -72,7 +72,7 @@ def test_card_shows_latest_imported_contest_from_postgresql() -> None:
 
     assert card["contest_number"] == OPERATOR_REFERENCE_CONTEST
     assert card["display_contest_number"] == str(OPERATOR_REFERENCE_CONTEST)
-    assert card["source"] == "PostgreSQL / imported_contests"
+    assert card["source"] == "banco de dados"
     assert card["sync_status"] == "OK"
 
 
@@ -90,7 +90,7 @@ def test_card_reports_sync_divergence_when_expected_not_persisted(
     assert card["sync_status"] == "SYNC_DIVERGENCE"
     assert str(OPERATOR_REFERENCE_CONTEST) in card["sync_message"]
     assert "3700" in card["sync_message"]
-    assert "Base oficial PostgreSQL desatualizada" in card["sync_message"]
+    assert "Resultados desatualizados no banco" in card["sync_message"]
 
 
 def test_card_reports_empty_database_without_masking() -> None:

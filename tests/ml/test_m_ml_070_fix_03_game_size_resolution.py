@@ -9,7 +9,7 @@ import pytest
 
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL, ENV_GENERATION_ENABLED
 from lotoia.generator.basic_generator import _attach_scores, _build_game, generate_best_games
-from lotoia.ml.overlap_format_thresholds import SUPPORTED_FORMAT_SIZES
+from lotoia.statistics.overlap_format_thresholds import SUPPORTED_FORMAT_SIZES
 from lotoia.ml.supervised_output_calibration import (
     MISSION_ID_FIX_03,
     analyze_pool_structural_issues,

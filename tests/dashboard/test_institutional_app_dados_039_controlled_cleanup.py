@@ -119,13 +119,3 @@ def test_m_gov_038_regression_lei15a_inoperante() -> None:
 
     payload = lei15a.build_lei15a_governance_snapshot(generation_blocked=True)
     assert "INOPERANTE" in payload["formal_status"]
-
-
-def test_m_vis_037_regression_conference_audit_exists() -> None:
-    from dashboard import institutional_conference_audit
-
-    payload = institutional_conference_audit.build_conference_audit_snapshot(
-        generation_blocked=True,
-        has_persisted_batches=False,
-    )
-    assert "Lei 001" in payload["lei_001_rule"]

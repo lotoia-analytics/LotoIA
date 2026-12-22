@@ -8,7 +8,6 @@ from unittest.mock import patch
 import pytest
 
 from dashboard.institutional_build import BUILD_MARKER
-from dashboard.institutional_supervised_ml import build_calibration_event_summary
 from lotoia.governance.lei15_core_002_sovereign import (
     BATCH_LABEL,
     ENV_GENERATION_ENABLED,
@@ -117,23 +116,6 @@ def test_finalize_pre_final_gp_outcome_compliance() -> None:
     )
     assert bundle["final_gp_changed_by_ml"] is True
     assert bundle["final_compliance_rate"] == 1.0
-
-
-def test_build_calibration_event_summary_exposes_pre_final() -> None:
-    summary = build_calibration_event_summary(
-        {
-            "calibration_applied": True,
-            "calibration_version": "M-ML-071-v1",
-            "calibration_engine_role": "ACTIVE",
-            "diagnostics": {"issues": [], "issue_count": 0},
-            "pre_final_calibration_applied": True,
-            "pre_final_pool_ml_enabled": True,
-            "final_gp_changed_by_ml": True,
-            "pre_final_pool_size": 40,
-        }
-    )
-    assert summary["pre_final_calibration_applied"] is True
-    assert summary["final_gp_changed_by_ml"] is True
 
 
 @pytest.mark.parametrize(

@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any, Callable, Mapping, Sequence
 
-from lotoia.analytics.lotofacil_scientific_core import _decompose_hit_counts
-from lotoia.operations.lot_operational_status import (
-    GENERATION_ORIGIN_SIMULATION,
-    STATUS_CALIBRATION_SOURCE_ONLY,
-    STATUS_NOT_OFFICIALIZED,
-)
+from lotoia.operations.lot_operational_status import GENERATION_ORIGIN_SIMULATION
+from lotoia.statistics.hit_counts import decompose_hit_counts
 
 from dashboard.institutional_monitored_contest import (
     SOVEREIGN_SOURCE_LABEL,
@@ -84,7 +79,7 @@ def resolve_simulation_contest_selection(
     if not valid_numbers:
         return {
             "blocked": True,
-            "block_reason": "Nenhum concurso oficial válido em imported_contests.",
+            "block_reason": "Nenhum resultado oficial gravado no banco.",
             "contest_numbers": [],
             "selection_mode": mode,
             "contest_initial": 0,
@@ -111,7 +106,7 @@ def resolve_simulation_contest_selection(
         if not range_numbers:
             return {
                 "blocked": True,
-                "block_reason": "Intervalo manual não contém concursos válidos em imported_contests.",
+                "block_reason": "Não há concursos gravados nesse intervalo.",
                 "contest_numbers": [],
                 "selection_mode": mode,
                 "contest_initial": start,
@@ -236,7 +231,7 @@ def compare_lab_games_against_contests(
             }
         )
 
-    hit_decomposition = _decompose_hit_counts(all_hit_values)
+    hit_decomposition = decompose_hit_counts(all_hit_values)
     best_game_index = max(game_best_hits, key=lambda key: game_best_hits[key]) if game_best_hits else 0
     return {
         "mission_id": MISSION_ID,
@@ -273,72 +268,3 @@ def compare_lab_games_against_contests(
         "total_game_contest_pairs": len(all_hit_values),
         "total_games": len(games),
     }
-
-
-def build_simulation_central_ml_evidence(
-    *,
-    multicontest_payload: Mapping[str, Any],
-    lab_result: Mapping[str, Any],
-    selection: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Evidência de simulação para Central ML — lote laboratório, não oficializado."""
-    aggregate = dict(multicontest_payload.get("aggregate_summary") or {})
-    lot_status = str(
-        lab_result.get("lot_operational_status")
-        or STATUS_NOT_OFFICIALIZED
-    ).strip().lower()
-    if lot_status not in {STATUS_NOT_OFFICIALIZED, STATUS_CALIBRATION_SOURCE_ONLY}:
-        lot_status = STATUS_NOT_OFFICIALIZED
-    return {
-        "mission_id": MISSION_ID,
-        "evidence_type": "simulation_multicontest_lab",
-        "status": lot_status,
-        "lot_operational_status": lot_status,
-        "officialization_blocked": True,
-        "generation_origin": GENERATION_ORIGIN_SIMULATION,
-        "simulation_mode": True,
-        "contests_compared": int(multicontest_payload.get("contests_compared", 0) or 0),
-        "contest_numbers": list(multicontest_payload.get("contest_numbers") or []),
-        "contest_initial": int(selection.get("contest_initial", 0) or 0),
-        "contest_final": int(selection.get("contest_final", 0) or 0),
-        "selection_mode": str(selection.get("selection_mode") or ""),
-        "source": SOVEREIGN_SOURCE_LABEL,
-        "total_games": int(multicontest_payload.get("total_games", 0) or 0),
-        "card_format": int(lab_result.get("selected_card_format", lab_result.get("card_format", 15)) or 15),
-        "format_label": str(lab_result.get("card_format_label") or ""),
-        "hit_distribution": {
-            "11": int(aggregate.get("count_11_exact", 0) or 0),
-            "12": int(aggregate.get("count_12_exact", 0) or 0),
-            "13": int(aggregate.get("count_13_exact", 0) or 0),
-            "14": int(aggregate.get("count_14_exact", 0) or 0),
-            "15": int(aggregate.get("count_15_exact", 0) or 0),
-        },
-        "has_13_or_14": bool(aggregate.get("has_13_or_14")),
-        "has_15": bool(aggregate.get("has_15")),
-        "best_overall": dict(multicontest_payload.get("best_overall") or {}),
-        "best_game_of_batch": dict(multicontest_payload.get("best_game_of_batch") or {}),
-        "calibration_evidence": {
-            "eligible_for_calibration_reading": True,
-            "does_not_officialize": True,
-            "does_not_enter_analytical_history": True,
-            "does_not_enter_conference": True,
-        },
-        "simulation_trace": {
-            "compared_at": datetime.now(UTC).isoformat(),
-            "generation_event_id": int(lab_result.get("generation_event_id", 0) or 0),
-            "ml_verdict": str(lab_result.get("ml_verdict") or ""),
-            "aggregate_summary": aggregate,
-        },
-    }
-
-
-def merge_simulation_evidence_into_context(
-    context: Mapping[str, Any],
-    evidence: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Anexa evidência de simulação ao context_json sem alterar status operacional."""
-    merged = dict(context or {})
-    merged["simulation_multicontest_evidence"] = dict(evidence)
-    merged["simulation_multicontest_at"] = str(evidence.get("simulation_trace", {}).get("compared_at") or "")
-    merged["central_ml_simulation_evidence_registered"] = True
-    return merged

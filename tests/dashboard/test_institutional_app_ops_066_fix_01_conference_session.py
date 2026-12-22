@@ -11,7 +11,6 @@ from dashboard.institutional_build import BUILD_MARKER
 from dashboard.institutional_conference_runtime import (
     OPS_FIX_MISSION_ID,
     SESSION_CONFERENCE_SELECTED_BATTERY,
-    SESSION_CONFERENCE_SELECTED_GE,
     ensure_conference_session_defaults,
     is_valid_resolved_battery_id,
     read_conference_selected_battery,
@@ -99,7 +98,7 @@ def test_run_conference_rejects_invalid_explicit_battery_id(
 
     result = session["institutional_check_result"]
     assert result["status"] == "waiting_lot"
-    assert "inválido" in str(result["warning"]).lower()
+    assert "não pode ser conferido" in str(result["warning"]).lower()
 
 
 def test_run_conference_succeeds_without_touching_widget_key(
@@ -141,19 +140,6 @@ def test_run_conference_succeeds_without_touching_widget_key(
             "diagnostics": {},
         },
     )
-    monkeypatch.setattr(
-        admin_app,
-        "discover_scientific_generation_policy",
-        lambda *_args, **_kwargs: {"policy": {}, "policy_before": {}, "policy_after": {}},
-    )
-    monkeypatch.setattr(
-        admin_app,
-        "build_post_reconciliation_scientific_memory",
-        lambda **_kwargs: {"memory_id": 1},
-    )
-    monkeypatch.setattr(admin_app, "_persist_scientific_reconciliation_memory", lambda payload: payload)
-    monkeypatch.setattr(admin_app, "build_strong_near_miss_scientific_memory", lambda **_kwargs: {})
-    monkeypatch.setattr(admin_app, "build_batch_reconciliation_scientific_memory", lambda **_kwargs: {})
     monkeypatch.setattr(admin_app, "persist_generation_event_conference_mark", lambda **_kwargs: True)
 
     admin_app._run_institutional_conference(

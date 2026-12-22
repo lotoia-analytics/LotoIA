@@ -18,7 +18,6 @@ from lotoia.ml.structural_auto_calibration import (
     INTENSITY_BAIXA,
     INTENSITY_MODERADA,
     MISSION_ID,
-    build_auto_calibration_plan,
     build_auto_calibration_plan_from_pool,
     build_structural_calibration_memory,
     compute_structural_diversity_bonus,
@@ -27,7 +26,7 @@ from lotoia.ml.structural_auto_calibration import (
     resolve_progressive_intensity,
 )
 from lotoia.ml.supervised_output_calibration import apply_supervised_output_calibration
-from lotoia.ml.overlap_format_thresholds import classify_overlap_for_format, classify_pair_overlap_level
+from lotoia.statistics.overlap_format_thresholds import classify_overlap_for_format, classify_pair_overlap_level
 
 
 def _card(size: int, base: int = 1) -> list[int]:

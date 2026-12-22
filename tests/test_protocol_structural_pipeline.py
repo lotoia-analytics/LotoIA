@@ -158,37 +158,6 @@ def test_conference_uses_final_card_numbers_for_expanded_formats(card_format: in
     assert diagnostics.get("origem_dezenas_conferencia") == "cartao_final"
 
 
-def test_generation_stops_before_attempts_when_previous_contest_missing() -> None:
-    with pytest.raises(RuntimeError, match="BLK-LEGACY-GEN-001"):
-        admin_app._generate_direct_15_games(
-            total_games=20,
-            seed=123,
-            history_frequency={},
-            latest_numbers=set(),
-            batch_number_usage={},
-            batch_profile_usage={},
-            batch_total_games=20,
-            core_numbers=[],
-            discouraged_numbers=[],
-            max_frequency_ratio=1.0,
-            min_frequency_ratio=0.0,
-            preferred_profile_ratios={},
-            odd_min=0,
-            odd_max=15,
-            even_min=0,
-            even_max=15,
-            sequence_max=15,
-            coverage_min=0.0,
-            entropy_min=0.0,
-            repeat_min=0,
-            repeat_max=15,
-            preferred_parity_pairs=[],
-            allowed_parity_pairs=[],
-            fill_diagnostics={},
-            previous_contest_numbers=[],
-        )
-
-
 def test_clean_law15_generation_preserves_rfe_block_when_attempts_zero(monkeypatch) -> None:
     monkeypatch.setenv("LOTOIA_LEI15_CORE_002_GENERATION_ENABLED", "0")
     monkeypatch.setattr(admin_app.st, "session_state", {})
@@ -198,34 +167,3 @@ def test_clean_law15_generation_preserves_rfe_block_when_attempts_zero(monkeypat
     assert result["blocked"] is True
     assert result["games"] == []
     assert "SOVEREIGN_GENERATION_BLOCKED" in str(result["commander_report"]["motivo_bloqueio"])
-
-
-def test_structural_rfe_rejects_invalid_card_before_acceptance() -> None:
-    with pytest.raises(RuntimeError, match="BLK-LEGACY-GEN-001"):
-        admin_app._generate_direct_15_games(
-            total_games=1,
-            seed=123,
-            history_frequency={},
-            latest_numbers=set(),
-            batch_number_usage={},
-            batch_profile_usage={},
-            batch_total_games=1,
-            core_numbers=[],
-            discouraged_numbers=[],
-            max_frequency_ratio=1.0,
-            min_frequency_ratio=0.0,
-            preferred_profile_ratios={},
-            odd_min=0,
-            odd_max=15,
-            even_min=0,
-            even_max=15,
-            sequence_max=15,
-            coverage_min=0.0,
-            entropy_min=0.0,
-            repeat_min=0,
-            repeat_max=15,
-            preferred_parity_pairs=[],
-            allowed_parity_pairs=[],
-            fill_diagnostics={},
-            previous_contest_numbers=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-        )

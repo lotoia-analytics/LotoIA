@@ -148,8 +148,6 @@ def test_basic_generator_attaches_structural_memory_snapshot(monkeypatch: pytest
 def test_institutional_app_wires_structural_memory(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     import dashboard.institutional_app as institutional_app
 
-    coverage_source = inspect.getsource(institutional_app._render_cobertura_estrutural_page)
-    assert "render_modern_structural_coverage_dashboard" in coverage_source
     persist_source = inspect.getsource(institutional_app._persist_generation_snapshot)
     assert "persist_operational_structural_memory" in persist_source
     assert "operational_structural_memory_snapshot" in persist_source

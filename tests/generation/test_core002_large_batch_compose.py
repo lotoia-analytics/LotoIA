@@ -12,7 +12,7 @@ from lotoia.generation.lei15_core_002 import (
 from lotoia.generator.basic_generator import generate_best_games, load_draws
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL, get_core_002_config
 from lotoia.generation.lei15_core_002 import build_sovereign_pool
-from lotoia.ml.overlap_format_thresholds import build_overlap_composition_rows
+from lotoia.statistics.overlap_format_thresholds import build_overlap_composition_rows
 from lotoia.ml.structural_pool_15d_generator import (
     build_ml_structural_15d_pool,
     resolve_structural_pool_target,

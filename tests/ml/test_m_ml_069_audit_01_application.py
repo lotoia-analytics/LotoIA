@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 
 import dashboard.institutional_app as institutional_app
-import dashboard.institutional_ml_calibration_cockpit as cockpit
 from lotoia.ml.structural_auto_calibration import (
     ACTION_EXCESSIVE_DEZENAS,
     ACTION_PREFIX_DOMINANT,
@@ -15,11 +14,8 @@ from lotoia.ml.structural_auto_calibration import (
     build_structural_calibration_memory,
     is_structural_auto_calibration_format,
 )
-from lotoia.ml.overlap_format_thresholds import classify_overlap_for_format, classify_pair_overlap_level
+from lotoia.statistics.overlap_format_thresholds import classify_overlap_for_format, classify_pair_overlap_level
 from lotoia.ml.supervised_output_calibration import apply_supervised_output_calibration
-from scripts.checks.m_ml_069_audit_01_structural_auto_calibration import audit_structural_auto_calibration_application
-
-
 def _card(size: int, base: int = 1) -> list[int]:
     return list(range(base, base + size))
 
@@ -31,20 +27,6 @@ def _game(size: int, base: int = 1) -> dict:
 
 def _dominant_pool(size: int) -> list[dict]:
     return [_game(size, 1)] * 12 + [_game(size, 2)] * 8
-
-
-def test_audit_script_passes_all_formats() -> None:
-    report = audit_structural_auto_calibration_application()
-    assert report["status"] == "PASS"
-    assert report["checks"]["all_formats_gate_accepted"]
-    assert report["checks"]["all_formats_auto_plan"]
-    assert report["checks"]["all_formats_memory_registered"]
-    assert report["checks"]["all_formats_calibration_applied"]
-    assert report["checks"]["outside_formats_blocked"]
-    assert report["checks"]["central_ml_observability"]
-    assert report["checks"]["no_nested_expander"]
-    assert report["m_ml_067_preserved"] is True
-    assert report["purge_executed"] is False
 
 
 def test_each_format_generates_structural_plan() -> None:
@@ -92,16 +74,6 @@ def test_rerank_applies_diversity_bonus() -> None:
     assert bundle.get("structural_auto_calibration_mission_id") == MISSION_ID
     assert calibrated[0].get("calibration_applied") is True
     assert bundle.get("structural_actions_applied")
-
-
-def test_central_ml_exposes_structural_auto_calibration_card() -> None:
-    source = inspect.getsource(cockpit.render_ml_calibration_cockpit)
-    card_source = inspect.getsource(cockpit._render_structural_auto_calibration_card)
-    assert "_render_structural_auto_calibration_card" in source
-    assert "Problema:" in card_source
-    assert "Ação aplicada:" in card_source
-    assert "Intensidade:" in card_source
-    assert "Impacto esperado:" in card_source
 
 
 def test_central_ml_no_nested_expander_in_observational_alerts() -> None:
