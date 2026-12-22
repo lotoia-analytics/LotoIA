@@ -4,15 +4,17 @@ DEFAULT_PLAN_ID = "completo"
 
 PLANS: dict[str, dict[str, float | int | str]] = {
     DEFAULT_PLAN_ID: {
-        "price": 99.90,
+        "price": 12.90,
         "formato_max": 20,
         "formats": "15D (7 dias) → 15D + 20D",
         "trial_days": 7,
         "trial_formato_max": 15,
-        "full_access_days": 365,
-        "subscription_days": 372,
+        "full_access_days": 23,
+        "subscription_days": 30,
     },
 }
+
+PLAN_PRICE_LABEL = f"R${float(PLANS[DEFAULT_PLAN_ID]['price']):.2f}".replace(".", ",") + " por mês"
 
 # Planos legados — clientes ativados antes da unificação (somente leitura/enforcement).
 LEGACY_PLANS: dict[str, dict[str, float | int | str]] = {

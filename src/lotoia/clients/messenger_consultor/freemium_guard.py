@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from lotoia.clients.constants import OFFICIAL_LANDING_URL
+from lotoia.clients.constants import OFFICIAL_LANDING_URL, PLAN_PRICE_LABEL
 from lotoia.database.database import DEFAULT_DATABASE_PATH, MessengerConversationState, get_session
 
 FREE_CHECK_LIMIT = 3
@@ -53,7 +53,7 @@ class FreemiumGuard:
             "🔒 Você usou suas 3 conferências gratuitas.\n\n"
             "Para conferências ilimitadas + geração de jogos:\n\n"
             f"👉 {OFFICIAL_LANDING_URL}\n"
-            "Plano Completo — R$99,90 🎯"
+            f"Plano Completo — {PLAN_PRICE_LABEL} 🎯"
         )
 
     def is_active_client(self, psid: str, client: dict | None) -> bool:

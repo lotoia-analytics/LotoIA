@@ -14,14 +14,14 @@ _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "lotoia_chat.ht
 
 def _build_plan_cards_html() -> str:
     config = PLANS["completo"]
-    price = float(config["price"])
+    price_label = f"{float(config['price']):.2f}".replace(".", ",")
     cards = [
         f"""
             <label class="plan-card featured">
               <input type="radio" name="plan" value="completo" checked required />
               <span class="plan-badge">Completo</span>
-              <strong class="plan-price">R$ {price:,.2f}</strong>
-              <span class="plan-meta">7 dias 15D + 12 meses 15D/20D</span>
+              <strong class="plan-price">R$ {price_label} por mês</strong>
+              <span class="plan-meta">7 dias iniciais 15D, depois 15D/20D</span>
               <span class="plan-meta">Até {DAILY_LIMIT} jogos/dia</span>
             </label>
             """.strip()

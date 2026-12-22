@@ -54,7 +54,8 @@ export default function PagamentoPage() {
       </Link>
       <h1 className="mt-6 text-3xl font-bold text-white sm:text-4xl">Pagamento PIX</h1>
       <p className="mt-3 text-muted">
-        Plano {plan?.name ?? checkout.plano} · R$ {checkout.valor.toFixed(2).replace(".", ",")} · expira em{" "}
+        Plano {plan?.name ?? checkout.plano} · R$ {checkout.valor.toFixed(2).replace(".", ",")} por{" "}
+        {plan?.subscriptionDays ?? 30} dias · PIX expira em{" "}
         {checkout.expiracao}
       </p>
 

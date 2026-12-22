@@ -31,7 +31,7 @@ def _activate(db_path: Path, *, phone: str = "5511999999999", plan: str = DEFAUL
     return ClientRepository(db_path).activate_client(
         phone=phone,
         plan=plan,
-        valor_pago=99.90,
+        valor_pago=12.90,
         name="Ana",
     )
 
@@ -49,8 +49,8 @@ def test_resolve_legacy_plan_alias_to_completo() -> None:
     assert resolve_plan_for_activation("basico") == DEFAULT_PLAN_ID
 
 
-def test_subscription_duration_is_seven_days_plus_twelve_months() -> None:
-    assert subscription_duration_days(DEFAULT_PLAN_ID) == 372
+def test_subscription_duration_is_thirty_days() -> None:
+    assert subscription_duration_days(DEFAULT_PLAN_ID) == 30
 
 
 def test_completo_trial_phase_allows_only_15d(db_path: Path) -> None:
@@ -75,6 +75,30 @@ def test_completo_after_trial_allows_15_and_20d(db_path: Path) -> None:
     blocked = validate_request("5511999999999", 18, 5, db_path=db_path)
     assert blocked.ok is False
     assert blocked.error_code == "FORMAT_NOT_ALLOWED"
+
+
+def test_renewal_keeps_paid_days_and_skips_trial(db_path: Path) -> None:
+    client = _activate(db_path)
+    first_expiration = client["data_expiracao"]
+    _set_started_days_ago(db_path, int(client["id"]), 25)
+    renewed = _activate(db_path)
+    paid_until = renewed["data_expiracao"].replace(tzinfo=None)
+    assert paid_until == first_expiration.replace(tzinfo=None) + timedelta(days=30)
+    assert is_trial_phase(renewed) is False
+
+
+def test_renewal_after_expiration_counts_from_payment(db_path: Path) -> None:
+    client = _activate(db_path)
+    _set_started_days_ago(db_path, int(client["id"]), 60)
+    with get_session(db_path) as session:
+        row = session.get(LotoiaClient, int(client["id"]))
+        assert row is not None
+        row.data_expiracao = datetime.now(UTC) - timedelta(days=30)
+        session.commit()
+    renewed = _activate(db_path)
+    remaining = renewed["data_expiracao"].replace(tzinfo=UTC) - datetime.now(UTC)
+    assert timedelta(days=29) < remaining <= timedelta(days=30)
+    assert is_trial_phase(renewed) is False
 
 
 def test_client_status_exposes_effective_format(db_path: Path) -> None:

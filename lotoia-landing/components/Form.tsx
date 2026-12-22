@@ -156,7 +156,7 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
             >
               {PLANS.map((plan) => (
                 <option key={plan.id} value={plan.id}>
-                  {plan.name} — R$ {plan.price.toFixed(2).replace(".", ",")}
+                  {plan.name} — R$ {plan.price.toFixed(2).replace(".", ",")} por mês
                 </option>
               ))}
             </select>
@@ -166,10 +166,11 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
             <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
               <p className="text-2xl font-bold text-white">
                 R$ {activePlan.price.toFixed(2).replace(".", ",")}
+                <span className="text-base font-medium text-muted"> por mês</span>
               </p>
               <p className="mt-1 text-muted">
-                {activePlan.formats} · 7 dias (15D) + 12 meses (15D + 20D) · até{" "}
-                {activePlan.dailyGames} jogos/dia
+                {activePlan.formats} · até {activePlan.dailyGames} jogos/dia · vale por{" "}
+                {activePlan.subscriptionDays} dias, sem cobrança automática
               </p>
             </div>
           ) : null}
