@@ -1,4 +1,4 @@
-"""M-OPS-078-FIX-02 — Conferir Resultados respeita promoção parcial por jogo."""
+"""Conferir Resultados: lote liberado, mesmo em parte, é conferido inteiro."""
 
 from __future__ import annotations
 
@@ -57,9 +57,8 @@ def test_prepare_conference_group_accepts_rejected_lot_with_promoted_games(
     prepared = institutional_app._prepare_conference_group(group)
     assert prepared is not None
     assert int(prepared["generation_event_id"]) == 47
-    assert len(prepared["games"]) == 27
-    assert prepared["partial_conference_games"] is True
-    assert all(game["game_quality_status"] != GAME_QUALITY_CRITICAL for game in prepared["games"])
+    assert len(prepared["games"]) == len(enriched) == 30
+    assert prepared["partial_conference_games"] is False
 
 
 def test_is_group_conference_selectable_without_whole_lot_approval(
@@ -78,7 +77,7 @@ def test_is_group_conference_selectable_without_whole_lot_approval(
     assert institutional_app._is_group_conference_selectable(group, page_load=False) is True
 
 
-def test_prepare_conference_group_excludes_critical_games(mock_policy_audit: None) -> None:
+def test_prepare_conference_group_keeps_critical_games(mock_policy_audit: None) -> None:
     enriched, patch = _enriched_rejected_lot()
     generation = {"context_json": {**_lot_context_with_policy(generation_event_id=47), **patch}}
     selected = filter_conference_games(generation, enriched)
@@ -90,8 +89,9 @@ def test_prepare_conference_group_excludes_critical_games(mock_policy_audit: Non
         }
     )
     assert prepared is not None
-    assert len(prepared["games"]) == len(selected) == 27
-    assert GAME_QUALITY_CRITICAL not in {game["game_quality_status"] for game in prepared["games"]}
+    assert len(selected) == 27
+    assert len(prepared["games"]) == 30
+    assert GAME_QUALITY_CRITICAL in {game["game_quality_status"] for game in prepared["games"]}
 
 
 def test_prepare_conference_group_returns_none_when_no_eligible_games() -> None:
@@ -174,7 +174,7 @@ def test_run_institutional_conference_warns_when_analytical_without_conference(
     assert "Histórico Analítico" in str(result.get("warning", ""))
 
 
-def test_run_institutional_conference_uses_only_eligible_games(
+def test_run_institutional_conference_checks_whole_lot(
     monkeypatch: pytest.MonkeyPatch,
     mock_policy_audit: None,
 ) -> None:
@@ -242,8 +242,7 @@ def test_run_institutional_conference_uses_only_eligible_games(
 
     institutional_app._run_institutional_conference(generation_event_id=47, contest_number=3500)
     assert compared_games
-    assert len(compared_games[0]) == 27
-    assert all(game["game_quality_status"] != GAME_QUALITY_CRITICAL for game in compared_games[0])
+    assert len(compared_games[0]) == 30
     assert institutional_app.st.session_state.get("active_reconciliation_generation_event_id") == 47
 
 

@@ -1,0 +1,45 @@
+name: refazer-conferencias
+
+# Corrige as conferencias gravadas (docs/ops/REFAZER_CONFERENCIAS.md). O registro mostra so contagens.
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "simular apenas conta; aplicar copia as tabelas e corrige"
+        required: true
+        default: simular
+        type: choice
+        options: [simular, aplicar]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refazer-conferencias
+
+jobs:
+  refazer:
+    # Somente o dono do repositorio, e somente com o codigo revisado da main.
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --quiet "psycopg[binary]==3.2.4"
+
+      - name: Redo stored conferences
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODO: ${{ inputs.modo }}
+        run: python scripts/ops/refazer_conferencias.py "$MODO"

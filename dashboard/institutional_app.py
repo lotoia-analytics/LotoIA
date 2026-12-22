@@ -7308,7 +7308,7 @@ def _lei15a_registration_card_label(format_size: int | str | None) -> str:
 def _extract_conference_card_numbers(
     game: dict[str, Any],
 ) -> tuple[list[int], int, str]:
-    """Extrai as dezenas que devem ser conferidas, priorizando o cartão final expandido."""
+    """Extrai as dezenas do próprio jogo gerado, priorizando o cartão final expandido."""
     if not isinstance(game, dict):
         return [], 15, "indisponivel"
 
@@ -7329,15 +7329,10 @@ def _extract_conference_card_numbers(
     expected_card_size = int(
         card_format or len(final_card_numbers) or len(core_numbers) or 15
     )
-    if expected_card_size >= 16 and final_card_numbers:
-        return final_card_numbers, expected_card_size, "cartao_final"
-    frozen_nucleus = _lei15a_frozen_nucleus()
-    if expected_card_size <= 15 and frozen_nucleus:
-        return frozen_nucleus, 15, "nucleo_lei_15a_congelado"
-    if core_numbers:
-        return core_numbers, expected_card_size, "núcleo_lei_15"
     if final_card_numbers:
         return final_card_numbers, expected_card_size, "cartao_final"
+    if core_numbers:
+        return core_numbers, expected_card_size, "núcleo_lei_15"
     return [], expected_card_size, "indisponivel"
 
 
@@ -9220,18 +9215,17 @@ def _is_group_conference_selectable(
 
 
 def _prepare_conference_group(group: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Carrega grupo persistido e reduz ao subconjunto game_conference_eligible."""
+    """Carrega grupo persistido liberado para conferência, sempre com o lote inteiro."""
     event_context = dict(group.get("context_json") or group)
     games = list(group.get("games") or [])
     if not games:
         return None
-    eligible_games = filter_conference_games(event_context, games)
-    if not eligible_games:
+    if not filter_conference_games(event_context, games):
         return None
     enriched = dict(group)
-    enriched["games"] = eligible_games
-    enriched["total_games"] = len(eligible_games)
-    enriched["partial_conference_games"] = len(eligible_games) < len(games)
+    enriched["games"] = games
+    enriched["total_games"] = len(games)
+    enriched["partial_conference_games"] = False
     return enriched
 
 
@@ -11835,7 +11829,7 @@ def _bulk_reconcile_pending_events(max_events: int = 50) -> dict[str, Any]:
 
                     # Reconciliar contra cada concurso oficial
                     for contest in latest_contests:
-                        official_numbers = list(contest.numbers or [])
+                        official_numbers = _normalize_official_numbers(contest.numbers)
                         if not official_numbers:
                             continue
 
