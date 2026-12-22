@@ -1,5 +1,3 @@
-# Temporario: esta publicacao deve falhar na verificacao de saude, sem trocar
-# a versao no ar. Serve para o Railway liberar os campos em Settings.
-[deploy]
-healthcheckPath = "/verificacao-que-falha-de-proposito"
-healthcheckTimeout = 30
+# Temporario: a construcao falha de proposito para a versao antiga continuar no ar.
+[build]
+buildCommand = "exit 1"

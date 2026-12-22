@@ -1,7 +1,3 @@
+# Temporario: a construcao falha de proposito para a versao antiga continuar no ar.
 [build]
-builder = "nixpacks"
-
-[deploy]
-startCommand = "npm run start"
-healthcheckPath = "/"
-restartPolicyType = "ON_FAILURE"
+buildCommand = "exit 1"
