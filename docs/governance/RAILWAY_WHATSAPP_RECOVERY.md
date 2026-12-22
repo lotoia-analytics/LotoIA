@@ -119,7 +119,7 @@ Eventos: `MESSAGES_UPSERT` (ou equivalente inbound).
 
 | Sintoma | Causa | Ação |
 |---------|-------|------|
-| "Número não cadastrado" | Cliente ausente no PostgreSQL | Ativar via `/client/activate` ou Asaas |
+| "Número não cadastrado" | Cliente ausente no PostgreSQL | Ativar via Asaas ou `/client/activate` (cabeçalho `x-lotoia-admin-token` = variável `LOTOIA_ADMIN_TOKEN`) |
 | "Plano expirou" | `data_expiracao` vencida | Renovar assinatura |
 | "Erro ao gerar jogos" | Falha na geração (DB/engine) | Logs do backend |
 | Silêncio total | Webhook não chega / backend down | Passos 1–4 |
