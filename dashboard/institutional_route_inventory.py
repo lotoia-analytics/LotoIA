@@ -42,8 +42,11 @@ LEGACY_PAGE_ALIASES: dict[str, str] = {
     "Benchmark resumido": "structural_coverage",
     "hb_metrics": "structural_coverage",
     "Métricas HB": "structural_coverage",
-    "institutional_simulation_backtesting": "simulation",
-    "Simulação Institucional / Backtesting": "simulation",
+    "institutional_simulation_backtesting": "conference",
+    "Simulação Institucional / Backtesting": "conference",
+    "simulation": "conference",
+    "history_analytical": "history_institutional",
+    "structural_coverage_nova": "structural_coverage",
 }
 
 INSTITUTIONAL_ALLOWED_PAGES: frozenset[str] = frozenset(
@@ -53,11 +56,8 @@ INSTITUTIONAL_ALLOWED_PAGES: frozenset[str] = frozenset(
         "governance_read_only",
         "clean_law15_generation",
         "conference",
-        "simulation",
-        "history_analytical",
         "history_institutional",
         "structural_coverage",
-        "structural_coverage_nova",
         "restricted_controlled_cleanup",
     }
 )
@@ -66,19 +66,16 @@ OFFICIAL_SIDEBAR_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Operacional",
         (
+            ("Painel Inicial", "home"),
             ("Gerar Jogos", "clean_law15_generation"),
             ("Conferir Resultados", "conference"),
-            ("Histórico Analítico", "history_analytical"),
-            ("Cobertura Estrutural", "structural_coverage"),
-            ("Cobertura Nova", "structural_coverage_nova"),
-            ("Simular Resultados", "simulation"),
         ),
     ),
     (
-        "Referência",
+        "Consulta",
         (
-            ("Painel Inicial Institucional", "home"),
-            ("Histórico Institucional", "history_institutional"),
+            ("Cobertura", "structural_coverage"),
+            ("Histórico", "history_institutional"),
         ),
     ),
 )
@@ -130,8 +127,23 @@ ALIAS_ROUTE_ROWS: tuple[dict[str, str], ...] = (
     },
     {
         "alias": "institutional_simulation_backtesting",
-        "destino": "simulation",
-        "motivo": "M-VIS-057 — Simulação Institucional → Simular Resultados",
+        "destino": "conference",
+        "motivo": "A simulação fica dentro de Conferir Resultados",
+    },
+    {
+        "alias": "simulation",
+        "destino": "conference",
+        "motivo": "Simular Resultados fica dentro de Conferir Resultados",
+    },
+    {
+        "alias": "history_analytical",
+        "destino": "history_institutional",
+        "motivo": "Os lotes a conferir são um filtro do Histórico",
+    },
+    {
+        "alias": "structural_coverage_nova",
+        "destino": "structural_coverage",
+        "motivo": "A leitura por tamanho de cartão fica dentro de Cobertura",
     },
     {
         "alias": "summary_benchmark",
@@ -289,12 +301,9 @@ PENDING_ROUTE_ROWS: tuple[dict[str, str], ...] = (
 CONSTITUTIONAL_LABELS: tuple[str, ...] = (
     "Gerar Jogos",
     "Conferir Resultados",
-    "Simular Resultados",
-    "Cobertura Estrutural",
-    "Cobertura Nova",
-    "Histórico Analítico",
-    "Histórico Institucional",
-    "Painel Inicial Institucional",
+    "Cobertura",
+    "Histórico",
+    "Painel Inicial",
     "Governança Institucional — read-only (oculta do menu)",
     "Área Restrita — Limpeza Controlada (oculta do menu)",
     "Lei 15A — Camada futura inoperante (via Governança)",
@@ -308,7 +317,7 @@ ROUTE_GUARDS: tuple[str, ...] = (
     "public_app fora do escopo deste inventário.",
     "M-VIS-057 — menu lateral enxuto; rotas antigas redirecionam com fallback seguro.",
     "M-UI-MENU-001 — governança e status constitucional ocultos do menu operacional.",
-    "M-UI-CLEAN-001 — Cobertura Nova: análise agregada por formato; geração espalhada nos padrões oficiais (ADR 052).",
+    "M-UI-CLEAN-001 — Cobertura: análise de um lote ou agregada por formato; geração espalhada nos padrões oficiais (ADR 052).",
 )
 
 

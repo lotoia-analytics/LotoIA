@@ -22,6 +22,9 @@ jogo, mas continuavam no código, nas telas e na gravação dos lotes. A opção
    - **Cobertura Estrutural**: um lote contra as faixas da memória dos padrões.
    - **Cobertura Nova**: todos os lotes somados, por tamanho de cartão.
    - **Histórico Analítico**: lotes a conferir. **Histórico Institucional**: todos.
+   - Em 2026-12-22 o menu passou a cinco botões: Cobertura reúne as duas
+     coberturas, Histórico reúne os dois históricos e a simulação fica dentro
+     de Conferir Resultados.
 4. Sair da Cobertura Estrutural não apaga mais lotes. A limpeza é só pelo botão.
 5. Sai o botão "Conferir eventos pendentes". Ele comparava o lote com os dez últimos
    concursos, inclusive os anteriores ao concurso alvo, e o tirava da fila antes do
