@@ -1,0 +1,5 @@
+# Temporario: esta publicacao deve falhar na verificacao de saude, sem trocar
+# a versao no ar. Serve para o Railway liberar os campos em Settings.
+[deploy]
+healthcheckPath = "/verificacao-que-falha-de-proposito"
+healthcheckTimeout = 30
