@@ -304,15 +304,20 @@ def render_technical_expander(
     result: dict[str, Any], *, diagnostics: dict[str, Any]
 ) -> None:
     with st.expander("Detalhes técnicos", expanded=False):
-        st.code(
-            "generate_best_games(\n"
-            "    count=...,\n"
-            "    pool_size=...,\n"
-            f"    batch_label={BATCH_LABEL!r},\n"
-            f"    ml_enabled={bool(result.get('ml_enabled', False))},\n"
-            ")",
-            language="python",
-        )
+        spread_generation = dict(result.get("spread_generation") or {})
+        if spread_generation:
+            st.write("Jogos espalhados dentro dos padrões oficiais (ADR 052).")
+            st.json(spread_generation)
+        else:
+            st.code(
+                "generate_best_games(\n"
+                "    count=...,\n"
+                "    pool_size=...,\n"
+                f"    batch_label={BATCH_LABEL!r},\n"
+                f"    ml_enabled={bool(result.get('ml_enabled', False))},\n"
+                ")",
+                language="python",
+            )
         st.caption(
             "Geração não constitui promessa de acerto. Lote rastreável via PostgreSQL."
         )
