@@ -14186,7 +14186,7 @@ def _sync_latest_official_result_now() -> dict[str, Any]:
         except Exception:
             pass
         payload = summary.to_dict()
-        payload["status"] = "ok"
+        payload["status"] = "ok" if summary.commit_state == "ok" else "error"
         payload["http_status"] = getattr(service.client, "last_http_status", None)
         payload["request_url"] = getattr(service.client, "last_request_url", "")
         payload["request_headers"] = getattr(service.client, "last_request_headers", {})
@@ -14196,7 +14196,7 @@ def _sync_latest_official_result_now() -> dict[str, Any]:
         payload["response_preview"] = getattr(
             service.client, "last_response_preview", ""
         )
-        payload["sync_error"] = ""
+        payload["sync_error"] = summary.error_message or ""
         payload["sync_timestamp"] = datetime.now(UTC).isoformat()
         latest_record = repository.get_latest_contest_record()
         payload["latest_contest_record"] = latest_record
