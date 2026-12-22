@@ -93,7 +93,7 @@ def run_audit(db_path: Any, *, card_format: int = 15) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=MISSION_ID)
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args()
+    parser.parse_args()
 
     from lotoia.database.env_resolution import is_postgresql_database_url, resolve_institutional_database_url_from_env
 

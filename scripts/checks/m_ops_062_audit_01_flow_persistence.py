@@ -42,7 +42,6 @@ def _audit_event_row(session, event) -> dict[str, Any]:
     from lotoia.governance.batch_operational_scope import (
         is_generation_event_active_reading,
         resolve_batch_operational_fields,
-        resolve_operational_status_from_context,
     )
     from lotoia.governance.lei15_core_002_sovereign import (
         core_002_batch_label_game_size,
