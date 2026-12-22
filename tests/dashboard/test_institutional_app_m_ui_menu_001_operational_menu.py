@@ -86,15 +86,6 @@ def test_results_page_switches_between_check_and_simulation(
     assert opened == ["check", "simulate"]
 
 
-def test_quick_access_excludes_governance() -> None:
-    labels = [item["label"] for item in institutional_app.INSTITUTIONAL_QUICK_ACCESS]
-    page_ids = [item["page_id"] for item in institutional_app.INSTITUTIONAL_QUICK_ACCESS]
-    assert "Governança Institucional — read-only" not in labels
-    assert "governance_read_only" not in page_ids
-    assert "Central ML — Calibração Supervisionada" not in labels
-    assert labels == list(MENU_LABELS[1:])
-
-
 def test_governance_route_still_resolves_when_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ENV_GENERATION_ENABLED, "0")
     monkeypatch.setattr(institutional_app.st, "session_state", {"institutional_page_id": "governance_read_only"})

@@ -1,5 +1,6 @@
 """Módulo de configuração centralizada do LotoIA."""
 
+from lotoia.config.app_settings import Settings, get_settings, settings
 from lotoia.config.structural_policy_config import (
     CONFIG_VERSION,
     CRITICAL_DIGITS,
@@ -16,4 +17,7 @@ __all__ = [
     "HISTORICAL_WINDOW",
     "MAX_PREFIX_SUFFIX_SHARE",
     "STRUCTURAL_POLICY",
+    "Settings",
+    "get_settings",
+    "settings",
 ]

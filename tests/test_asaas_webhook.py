@@ -12,6 +12,11 @@ from lotoia.database.database import create_database
 from lotoia.clients import asaas_webhook as asaas_webhook_module
 
 
+@pytest.fixture(autouse=True)
+def _admin_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOTOIA_ADMIN_TOKEN", "test-admin")
+
+
 def _request(
     method: str,
     path: str,
@@ -37,7 +42,7 @@ def _request(
         async def send(message: dict[str, object]) -> None:
             messages.append(message)
 
-        request_headers = [(b"user-agent", b"pytest")]
+        request_headers = [(b"user-agent", b"pytest"), (b"x-lotoia-admin-token", b"test-admin")]
         if payload is not None:
             request_headers.append((b"content-type", b"application/json"))
         if headers:
