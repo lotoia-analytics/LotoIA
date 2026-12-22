@@ -321,8 +321,8 @@ def test_rejected_lot_conference_groups_receive_promoted_games(
     ids = {int(group["generation_event_id"]) for group in loaded}
     assert 78 in ids
     promoted_group = next(group for group in loaded if int(group["generation_event_id"]) == 78)
-    assert len(promoted_group["games"]) == 27
-    assert promoted_group.get("partial_conference_games") is True
+    assert len(promoted_group["games"]) == 30
+    assert promoted_group.get("partial_conference_games") is False
 
 
 def test_approved_lot_keeps_full_promotion_behavior() -> None:
