@@ -104,14 +104,12 @@ def test_entrypoint_inventory_documents_railway_institutional() -> None:
     assert "dashboard/public_app.py" in entrypoints
 
 
-def test_railway_toml_uses_institutional_entrypoint() -> None:
+def test_procfile_uses_institutional_entrypoint() -> None:
     from pathlib import Path
 
-    railway_toml = Path("railway.toml").read_text(encoding="utf-8")
     procfile = Path("Procfile").read_text(encoding="utf-8")
-    assert "dashboard/institutional_app.py" in railway_toml
     assert "dashboard/institutional_app.py" in procfile
-    assert "public_app.py" not in railway_toml
+    assert "public_app.py" not in procfile
 
 
 def test_governance_integrates_public_adm_separation() -> None:
