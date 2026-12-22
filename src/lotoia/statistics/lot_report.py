@@ -46,11 +46,6 @@ class LotReport:
     repeated_cards: int
 
 
-def chance_mean_hits(card_size: int) -> float:
-    """Média de acertos de um cartão qualquer deste tamanho."""
-    return card_size * DRAW_SIZE / TOTAL_NUMBERS
-
-
 def chance_prize_share(card_size: int) -> float:
     """Chance de um cartão qualquer deste tamanho fazer 11 ou mais acertos."""
     others = TOTAL_NUMBERS - card_size

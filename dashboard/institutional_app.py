@@ -82,6 +82,7 @@ from dashboard.institutional_lot_history import (
     render_history_page,
 )
 from dashboard.institutional_lot_coverage import (
+    best_prize,
     render_format_page,
     render_lot_page,
     render_performance_table,
@@ -150,6 +151,7 @@ from lotoia.operations.partial_game_promotion import (
     filter_conference_games,
     resolve_game_quality_fields,
 )
+from lotoia.statistics.lot_report import PRIZE_HITS
 from lotoia.operations.structural_coverage_exit_cleanup import (
     build_structural_coverage_queue_cleanup_summary,
     execute_manual_structural_coverage_queue_cleanup,
@@ -210,6 +212,7 @@ from dashboard.institutional_conferred_lots_runtime import (
     build_checked_result_summary,
     filter_conferred_groups,
     filter_unconferred_groups,
+    conferred_lot_prizes,
     format_conferred_lot_label,
     is_lot_conferred,
     persist_generation_event_conference_mark,
@@ -6325,11 +6328,18 @@ def _render_official_sync_feedback() -> None:
         )
 
 
+def _render_prize_metrics(counts: Mapping[int, int]) -> None:
+    """Quantos cartões fizeram cada faixa premiada."""
+    columns = st.columns(15 - PRIZE_HITS + 1)
+    for column, hits in zip(columns, range(PRIZE_HITS, 16)):
+        column.metric(f"Com {hits} acertos", int(counts.get(hits, 0)))
+
+
 def _render_conference_summary_and_premium(
     check_result: dict[str, Any],
     generation_results: list[dict[str, Any]],
 ) -> None:
-    """Resumo da conferência e os cartões com 11 acertos ou mais."""
+    """Resumo da conferência e os cartões premiados."""
     hit_totals: Counter[int] = Counter()
     for item in generation_results:
         for row in item.get("results", []) or []:
@@ -6337,23 +6347,19 @@ def _render_conference_summary_and_premium(
     total_games_reconciled = sum(
         int(item.get("total_games", 0) or 0) for item in generation_results
     )
-    best_hits = max(
-        (int(item.get("best_hits", 0) or 0) for item in generation_results), default=0
+    prized_cards = sum(
+        count for hits, count in hit_totals.items() if hits >= PRIZE_HITS
     )
 
     st.markdown("### Resumo da conferência")
-    summary_top = st.columns(3)
+    summary_top = st.columns(2)
     summary_top[0].metric("Concurso", check_result.get("contest_number", "-"))
-    summary_top[1].metric("Cartões conferidos", total_games_reconciled)
-    summary_top[2].metric("Melhor acerto", best_hits)
-    summary_dist = st.columns(5)
-    summary_dist[0].metric("Com 11 acertos", int(hit_totals.get(11, 0)))
-    summary_dist[1].metric("Com 12 acertos", int(hit_totals.get(12, 0)))
-    summary_dist[2].metric("Com 13 acertos", int(hit_totals.get(13, 0)))
-    summary_dist[3].metric("Com 14 acertos", int(hit_totals.get(14, 0)))
-    summary_dist[4].metric("Com 15 acertos", int(hit_totals.get(15, 0)))
+    summary_top[1].metric(
+        "Cartões premiados", f"{prized_cards} de {total_games_reconciled}"
+    )
+    _render_prize_metrics(hit_totals)
 
-    st.markdown("### Cartões com 11 acertos ou mais")
+    st.markdown("### Cartões premiados")
     premium_generations: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
     for item in generation_results:
         premium_rows = [
@@ -6366,15 +6372,15 @@ def _render_conference_summary_and_premium(
         premium_generations.append((item, premium_rows))
 
     if not premium_generations:
-        st.info("Nenhum cartão com 11 acertos ou mais.")
+        st.info("Nenhum cartão premiado neste concurso.")
         return
 
     for item, premium_rows in premium_generations:
         event_id = item.get("generation_event_id", "-")
         formato = item.get("formato_cartao", "-")
         st.markdown(
-            f"**Lote {event_id}** ({formato} dezenas): {len(premium_rows)} cartão(ões) "
-            f"com 11 ou mais, melhor acerto {item.get('best_hits', '-')}."
+            f"**Lote {event_id}** ({formato} dezenas): {len(premium_rows)} "
+            f"premiado(s), melhor com {item.get('best_hits', '-')} acertos."
         )
         st.dataframe(
             pd.DataFrame(
@@ -6401,7 +6407,7 @@ def _render_conference_summary_and_premium(
 
 
 def _render_conference_technical_audit(check_result: Any) -> None:
-    """Conferência completa, cartão por cartão."""
+    """Avisos da conferência e as últimas já gravadas."""
     if not isinstance(check_result, dict):
         return
     if check_result.get("warning"):
@@ -6415,9 +6421,9 @@ def _render_conference_technical_audit(check_result: Any) -> None:
                     {
                         "concurso": row.get("contest_id", "-"),
                         "data": row.get("created_at", "-"),
-                        "cartões conferidos": row.get("games_count", "-"),
-                        "melhor acerto": row.get("best_hits", "-"),
-                        "com 11 ou mais": row.get("prize_count", "-"),
+                        "premiados": f"{int(row.get('prize_count', 0) or 0)} de "
+                        f"{int(row.get('games_count', 0) or 0)}",
+                        "melhor prêmio": best_prize(row.get("best_hits")),
                     }
                     for row in reconciliations
                 ]
@@ -6427,28 +6433,6 @@ def _render_conference_technical_audit(check_result: Any) -> None:
         )
     else:
         st.info("Ainda não há conferências gravadas.")
-    generation_results = list(check_result.get("generation_results") or [])
-    if generation_results:
-        st.markdown("##### Todos os cartões conferidos")
-        st.dataframe(
-            pd.DataFrame(
-                [
-                    {
-                        "lote": generation.get("generation_event_id", "-"),
-                        "cartão": row["game_index"],
-                        "dezenas": " ".join(
-                            f"{number:02d}" for number in row["numbers"]
-                        ),
-                        "acertos": row["hits"],
-                        "premiado": "Sim" if row["hits"] >= 11 else "Não",
-                    }
-                    for generation in generation_results
-                    for row in generation.get("results", []) or []
-                ]
-            ),
-            hide_index=True,
-            use_container_width=True,
-        )
 
 
 def _render_conference_page(snapshot: dict[str, Any]) -> None:
@@ -6468,7 +6452,7 @@ def _render_conference_page(snapshot: dict[str, Any]) -> None:
 
     st.write(
         "Compara as dezenas de cada cartão do lote com o último concurso oficial e "
-        "mostra os cartões com 11 acertos ou mais. Confira um lote por vez ou todos."
+        "mostra os cartões premiados, de 11 a 15 acertos. Confira um lote por vez ou todos."
     )
     official_groups = _load_official_conference_generation_groups(page_load=True)
     battery_groups = build_operational_battery_groups(official_groups)
@@ -6793,15 +6777,23 @@ def _render_conference_page(snapshot: dict[str, Any]) -> None:
             cols[2].metric("Média de prêmios/concurso", f"{avg_prizes:.1f}")
 
             st.metric(
-                "Melhor resultado em todos os concursos", f"{best_hits_all} acertos"
+                "Melhor prêmio em todos os concursos",
+                f"{best_hits_all} acertos" if best_hits_all >= PRIZE_HITS else "Nenhum",
             )
+            prized_contests = [
+                mc
+                for mc in multi_contest_results
+                if int(mc.get("merged_battery", {}).get("prize_count", 0) or 0)
+            ]
 
             # Detalhes por concurso
             with st.expander(
-                f"Ver detalhes dos {len(multi_contest_results)} concursos adicionais",
+                f"Ver os {len(prized_contests)} concursos anteriores com prêmio",
                 expanded=False,
             ):
-                for mc_result in multi_contest_results:
+                if not prized_contests:
+                    st.caption("Nenhum cartão premiado nos concursos anteriores.")
+                for mc_result in prized_contests:
                     contest_num = mc_result.get("contest_number")
                     contest_date = mc_result.get("contest_date")
                     merged = mc_result.get("merged_battery", {})
@@ -6810,16 +6802,15 @@ def _render_conference_page(snapshot: dict[str, Any]) -> None:
                     total_games = int(merged.get("total_games_checked", 0) or 0)
 
                     st.markdown(f"#### Concurso #{contest_num} - {contest_date}")
-                    mc_cols = st.columns(3)
-                    mc_cols[0].metric("Jogos conferidos", total_games)
-                    mc_cols[1].metric("Prêmios (11+)", prizes)
-                    mc_cols[2].metric("Melhor resultado", f"{best} acertos")
+                    mc_cols = st.columns(2)
+                    mc_cols[0].metric("Cartões premiados", f"{prizes} de {total_games}")
+                    mc_cols[1].metric("Melhor prêmio", f"{best} acertos")
     elif isinstance(check_result, dict) and check_result.get("warning"):
         st.info(check_result["warning"])
     elif isinstance(check_result, dict) and check_result.get("status") == "waiting_lot":
         st.info(str(check_result.get("warning") or NO_LOT_SELECTED_WARNING))
     elif isinstance(check_result, dict) and check_result.get("status") == "checked":
-        st.info("Conferência feita. Nenhum cartão deste lote fez 11 acertos ou mais.")
+        st.info("Conferência feita. Nenhum cartão premiado neste lote.")
     elif not has_valid_official_contest:
         st.info(
             "Nenhum resultado oficial encontrado no banco. "
@@ -7125,35 +7116,25 @@ def _render_simulation_page(snapshot: dict[str, Any]) -> None:
         ),
         conferred_lots[0],
     )
-    summary_cols = st.columns(6)
+    prizes = conferred_lot_prizes(selected_lot)
+    summary_cols = st.columns(4)
     summary_cols[0].metric("Lote", int(selected_lot.get("generation_event_id", 0) or 0))
-    summary_cols[1].metric("Cartões", int(selected_lot.get("total_games", 0) or 0))
+    summary_cols[1].metric(
+        "Cartões premiados",
+        f"{sum(prizes.values())} de {int(selected_lot.get('total_games', 0) or 0)}",
+    )
     summary_cols[2].metric(
         "Concurso da conferência",
         int(selected_lot.get("checked_against_contest", 0) or 0) or "—",
     )
-    summary_cols[3].metric("Melhor acerto", int(selected_lot.get("best_hits", 0) or 0))
-    summary_cols[4].metric(
-        "Data da conferência", str(selected_lot.get("checked_at", "") or "")[:10] or "—"
+    summary_cols[3].metric(
+        "Data da conferência",
+        "/".join(
+            reversed(str(selected_lot.get("checked_at", "") or "")[:10].split("-"))
+        )
+        or "—",
     )
-    summary_cols[5].metric(
-        "Status", str(selected_lot.get("status_label", "conferido") or "conferido")
-    )
-
-    reconciliation = dict(selected_lot.get("reconciliation") or {})
-    hit_distribution = dict(
-        reconciliation.get("hit_distribution")
-        or selected_lot.get("hit_distribution")
-        or {}
-    )
-    if hit_distribution:
-        dist_cols = st.columns(min(len(hit_distribution), 6))
-        for index, (hits, count) in enumerate(
-            sorted(hit_distribution.items(), key=lambda item: -int(item[0]))
-        ):
-            if index >= len(dist_cols):
-                break
-            dist_cols[index].metric(f"{hits} acertos", int(count))
+    _render_prize_metrics(prizes)
 
     st.markdown("#### Concursos para comparação")
     try:
@@ -7295,37 +7276,49 @@ def _render_simulation_page(snapshot: dict[str, Any]) -> None:
         summary_cols_2[1].metric(
             "Cartões no lote", int(multicontest.get("total_games", 0) or 0)
         )
+        contest_blocks = list(multicontest.get("contest_results") or [])
+        prized_blocks = [
+            block for block in contest_blocks if int(block.get("premium_games") or 0)
+        ]
+        summary_cols_2[2].metric("Concursos com prêmio", len(prized_blocks))
         best_overall = dict(multicontest.get("best_overall") or {})
-        summary_cols_2[2].metric(
-            "Melhor resultado",
-            f"{best_overall.get('best_hits', 0)} acertos (cartão {best_overall.get('best_game_index', '-')})",
-        )
-        best_game = dict(multicontest.get("best_game_of_batch") or {})
+        best_hits = int(best_overall.get("best_hits", 0) or 0)
         summary_cols_2[3].metric(
-            "Melhor cartão do lote",
-            f"cartão {best_game.get('game_index', '-')}: {best_game.get('best_hits_across_window', 0)} acertos",
+            "Melhor prêmio",
+            f"{best_hits} acertos" if best_hits >= PRIZE_HITS else "Nenhum",
         )
         st.caption(
             f"Lote {multicontest.get('generation_event_id', '-')}, concursos "
             f"{multicontest.get('contest_initial', '-')} a "
             f"{multicontest.get('contest_final', '-')}."
         )
-        for contest_block in multicontest.get("contest_results") or []:
-            premium = [
-                row
-                for row in list(contest_block.get("results") or [])
-                if int(row.get("hits", 0) or 0) >= 11
-            ]
+        if contest_blocks and not prized_blocks:
+            st.info("Nenhum cartão deste lote seria premiado nesses concursos.")
+        for block in prized_blocks:
             with st.expander(
-                f"Concurso {contest_block.get('contest_number')}: melhor {contest_block.get('best_hits')}, {contest_block.get('premium_games')} com 11 ou mais",
+                f"Concurso {block.get('contest_number')}: "
+                f"{block.get('premium_games')} premiado(s), "
+                f"melhor {block.get('best_hits')} acertos",
                 expanded=False,
             ):
-                if premium:
-                    st.dataframe(
-                        pd.DataFrame(premium), hide_index=True, use_container_width=True
-                    )
-                else:
-                    st.caption("Nenhum cartão com 11 acertos ou mais neste concurso.")
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "Cartão": row["jogo"],
+                                "Dezenas": row["dezenas"],
+                                "Acertos": row["hits"],
+                            }
+                            for row in sorted(
+                                block.get("results") or [],
+                                key=lambda row: -int(row["hits"]),
+                            )
+                            if int(row["hits"]) >= PRIZE_HITS
+                        ]
+                    ),
+                    hide_index=True,
+                    use_container_width=True,
+                )
 
 
 def _render_results_page(snapshot: dict[str, Any]) -> None:
@@ -7600,17 +7593,17 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
         )
     with metric_cols[2]:
         _render_home_metric_card(
-            "Cartões com 11 ou mais",
+            "Cartões premiados",
             str(prized_cards),
             value_class="lotoia-metric-value-accent",
             caption=f"de {checked_cards} conferidos",
         )
     with metric_cols[3]:
         _render_home_metric_card(
-            "Melhor acerto",
-            str(best_hits),
+            "Melhor prêmio",
+            best_prize(best_hits),
             value_class="lotoia-metric-value-success" if best_hits >= 13 else "",
-            caption="de 15 dezenas sorteadas",
+            caption="acertos, de 15 sorteadas",
         )
 
     if coverage["pending_events"] > 0:
@@ -7624,14 +7617,16 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
 
     render_performance_table(DB_PATH)
 
-    if hits_distribution:
-        with st.expander("Distribuição de acertos", expanded=False):
-            dist_df = pd.DataFrame(hits_distribution).rename(
+    if prized_cards:
+        with st.expander("Prêmios por faixa de acertos", expanded=False):
+            dist_df = pd.DataFrame(
+                [row for row in hits_distribution if row["hits"] >= PRIZE_HITS]
+            ).rename(
                 columns={"hits": "Acertos", "count": "Cartões"}
             )
             st.bar_chart(dist_df.set_index("Acertos"), use_container_width=True)
             st.dataframe(dist_df, hide_index=True, use_container_width=True)
-            st.caption("Todos os cartões conferidos, somando todos os tamanhos.")
+            st.caption("Todos os cartões premiados, somando todos os tamanhos.")
 
     _render_home_quick_access()
 

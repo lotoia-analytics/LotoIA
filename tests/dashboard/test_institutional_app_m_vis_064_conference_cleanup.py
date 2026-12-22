@@ -166,7 +166,7 @@ def test_premium_empty_when_no_11_plus(monkeypatch: pytest.MonkeyPatch) -> None:
 
     admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results)
 
-    assert any("Nenhum cartão com 11" in message for message in recorder.infos)
+    assert any("Nenhum cartão premiado" in message for message in recorder.infos)
     assert not recorder.dataframes
 
 

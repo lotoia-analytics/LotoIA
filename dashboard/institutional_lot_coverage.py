@@ -12,9 +12,9 @@ from lotoia.data.loader import load_draws
 from lotoia.operations.generation_performance import load_generation_performance
 from lotoia.operations.lot_cards import LotCards, load_lot_cards
 from lotoia.statistics.lot_report import (
+    PRIZE_HITS,
     LotReport,
     build_lot_report,
-    chance_mean_hits,
     chance_prize_share,
 )
 from lotoia.statistics.official_pattern_memory import (
@@ -27,6 +27,12 @@ GENERATOR_NAMES = {True: "Atual (espalhado)", False: "Anterior"}
 
 def _decimal(value: float, places: int = 1) -> str:
     return f"{value:.{places}f}".replace(".", ",")
+
+
+def best_prize(hits: Any) -> str:
+    """O melhor acerto, só quando é prêmio."""
+    value = int(hits or 0)
+    return str(value) if value >= PRIZE_HITS else "—"
 
 
 def percent(part: float, whole: float) -> str:
@@ -50,12 +56,10 @@ def performance_rows(db_path: Any) -> list[dict[str, Any]]:
             "Cartão": f"{row.card_size} dezenas",
             "Gerador": GENERATOR_NAMES[row.spread],
             "Lotes": row.lots,
-            "Cartões conferidos": row.cards,
-            "Cartões com 11 ou mais": percent(row.prized_cards, row.cards),
-            "Esperado ao acaso": percent(chance_prize_share(row.card_size), 1),
-            "Média de acertos": _decimal(row.mean_hits, 2),
-            "Média ao acaso": _decimal(chance_mean_hits(row.card_size), 2),
-            "Melhor acerto": row.best_hits,
+            "Premiados": f"{row.prized_cards} de {row.cards}",
+            "Taxa de prêmio": percent(row.prized_cards, row.cards),
+            "Taxa ao acaso": percent(chance_prize_share(row.card_size), 1),
+            "Melhor prêmio": best_prize(row.best_hits),
         }
         for row in load_generation_performance(db_path)
     ]
@@ -67,7 +71,7 @@ def _cached_performance(_db_path: Any) -> list[dict[str, Any]]:
 
 
 def render_performance_table(db_path: Any) -> None:
-    st.markdown("##### Resultado das conferências por tamanho de cartão")
+    st.markdown("##### Cartões premiados por tamanho de cartão")
     rows = _cached_performance(db_path)
     if not rows:
         st.info("Ainda não há lotes conferidos.")
