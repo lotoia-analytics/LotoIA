@@ -33,6 +33,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # O Python do sistema no runner pode ser novo demais para o psycopg fixado.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
