@@ -77,9 +77,9 @@ from dashboard.institutional_governance import (
     render_governance_read_only_page,
 )
 from dashboard.institutional_lot_history import (
+    WAITING,
     early_check_warning,
     render_history_page,
-    render_waiting_page,
 )
 from dashboard.institutional_lot_coverage import (
     render_format_page,
@@ -435,6 +435,7 @@ PURGE_ONLY_TABLES = ("institutional_output_signatures",)
 
 PAGE_TARGETS = {
     "Painel Inicial Institucional": "home",
+    "Painel Inicial": "home",
     "Governança Institucional — read-only": "governance_read_only",
     "Núcleo Lei 15 — CORE_002": "governance_read_only",
     "Auditoria Runtime": "fallback",
@@ -447,11 +448,12 @@ PAGE_TARGETS = {
     "Gerar Jogos": "clean_law15_generation",
     "Conferir Resultados — Auditoria de Lotes Persistidos": "conference",
     "Conferir Resultados": "conference",
-    "Simular Resultados": "simulation",
-    "Histórico Analítico": "history_analytical",
-    "Historico Analitico": "history_analytical",
+    "Simular Resultados": "conference",
+    "Histórico Analítico": "history_institutional",
+    "Historico Analitico": "history_institutional",
     "Histórico Institucional": "history_institutional",
     "Historico Institucional": "history_institutional",
+    "Histórico": "history_institutional",
     "Limpar Históricos": "restricted_controlled_cleanup",
     "Área Restrita — Limpeza Controlada": "restricted_controlled_cleanup",
     "Limpeza Controlada — BLOQUEADA": "restricted_controlled_cleanup",
@@ -463,8 +465,9 @@ PAGE_TARGETS = {
     "Métricas HB": "structural_coverage",
     "Cobertura estrutural": "structural_coverage",
     "Cobertura Estrutural": "structural_coverage",
-    "Cobertura Nova": "structural_coverage_nova",
-    "Simulação Institucional / Backtesting": "simulation",
+    "Cobertura Nova": "structural_coverage",
+    "Cobertura": "structural_coverage",
+    "Simulação Institucional / Backtesting": "conference",
     "Replay institucional": "institutional_replay",
     "Benchmark resumido": "structural_coverage",
     "Estatísticas operacionais": "operational_statistics",
@@ -477,11 +480,14 @@ PAGE_TARGETS = {
 INSTITUTIONAL_QUICK_ACCESS: list[dict[str, str]] = [
     {"icon": "🎯", "label": "Gerar Jogos", "page_id": "clean_law15_generation"},
     {"icon": "✅", "label": "Conferir Resultados", "page_id": "conference"},
-    {"icon": "📊", "label": "Histórico Analítico", "page_id": "history_analytical"},
-    {"icon": "🧱", "label": "Cobertura Estrutural", "page_id": "structural_coverage"},
-    {"icon": "🆕", "label": "Cobertura Nova", "page_id": "structural_coverage_nova"},
-    {"icon": "🧪", "label": "Simular Resultados", "page_id": "simulation"},
+    {"icon": "🧱", "label": "Cobertura", "page_id": "structural_coverage"},
+    {"icon": "📊", "label": "Histórico", "page_id": "history_institutional"},
 ]
+
+COVERAGE_ONE_LOT = "Um lote"
+COVERAGE_BY_SIZE = "Todos os lotes, por tamanho de cartão"
+RESULTS_CHECK = "Conferir com o resultado oficial"
+RESULTS_SIMULATE = "Simular em outros concursos"
 
 PAGE_LABELS = {page_id: label for label, page_id in PAGE_TARGETS.items()}
 
@@ -3089,7 +3095,7 @@ def _run_institutional_conference(
         if analytical_promoted > 0 or is_analytical_history_eligible(probe_context):
             st.session_state["institutional_check_result"] = {
                 "warning": (
-                    "Lote possui jogos no Histórico Analítico, mas nenhum jogo elegível "
+                    "Lote possui jogos gravados, mas nenhum jogo elegível "
                     "para Conferir Resultados."
                 )
             }
@@ -4453,10 +4459,11 @@ def _checkable_lot_ids() -> set[int]:
 
 def _render_history_institutional_page(snapshot: dict[str, Any]) -> None:
     _ = snapshot
-    st.subheader("Histórico Institucional")
+    st.subheader("Histórico")
     st.write(
         "Todos os lotes gravados, dos geradores anteriores e do atual, com o "
-        "resultado de cada conferência."
+        "resultado de cada conferência. Para ver só os que faltam conferir, use o "
+        f'filtro Situação com "{WAITING}".'
     )
     render_history_page(DB_PATH, _checkable_lot_ids())
 
@@ -4593,12 +4600,21 @@ def _maybe_bust_operational_coverage_cache() -> None:
 
 
 def _render_cobertura_estrutural_page(snapshot: dict[str, Any]) -> None:
-    """Leitura de um lote pelos padrões oficiais, com a limpeza manual da fila."""
-    st.subheader("Cobertura Estrutural")
+    """Leitura pelos padrões oficiais: um lote ou todos, por tamanho de cartão."""
+    st.subheader("Cobertura")
     st.write(
-        "Mostra se os cartões de um lote estão dentro dos padrões dos concursos "
-        "oficiais e se estão bem espalhados. Só analisa: não gera nem altera jogos."
+        "Mostra se os cartões estão dentro dos padrões dos concursos oficiais e se "
+        "estão bem espalhados. Só analisa: não gera nem altera jogos."
     )
+    view = st.radio(
+        "O que analisar",
+        [COVERAGE_ONE_LOT, COVERAGE_BY_SIZE],
+        horizontal=True,
+        key="coverage_view",
+    )
+    if view == COVERAGE_BY_SIZE:
+        render_format_page(DB_PATH)
+        return
     _maybe_bust_operational_coverage_cache()
     _render_structural_coverage_cleanup_feedback()
     render_lot_page(DB_PATH)
@@ -4606,13 +4622,6 @@ def _render_cobertura_estrutural_page(snapshot: dict[str, Any]) -> None:
     _render_structural_coverage_queue_cleanup_panel(
         _load_operational_generations_cached(limit=OPERATIONAL_EVENTS_LIMIT)
     )
-
-
-def _render_cobertura_nova_page(snapshot: dict[str, Any]) -> None:
-    """Todos os lotes somados, por tamanho de cartão."""
-    st.subheader("Cobertura Nova")
-    st.write("Soma todos os lotes gravados, separados por tamanho de cartão.")
-    render_format_page(DB_PATH)
 
 
 def _sync_latest_official_result_now() -> dict[str, Any]:
@@ -7319,14 +7328,18 @@ def _render_simulation_page(snapshot: dict[str, Any]) -> None:
                     st.caption("Nenhum cartão com 11 acertos ou mais neste concurso.")
 
 
-def _render_analytical_page(snapshot: dict[str, Any]) -> None:
-    _ = snapshot
-    st.subheader("Histórico Analítico")
-    st.write(
-        "Lotes que ainda não foram conferidos. Depois do sorteio, confira em "
-        "Conferir Resultados. O lote passa então para o Histórico Institucional."
+def _render_results_page(snapshot: dict[str, Any]) -> None:
+    """Conferir Resultados: a conferência oficial ou a simulação."""
+    view = st.radio(
+        "O que fazer",
+        [RESULTS_CHECK, RESULTS_SIMULATE],
+        horizontal=True,
+        key="results_view",
     )
-    render_waiting_page(DB_PATH, _checkable_lot_ids())
+    if view == RESULTS_SIMULATE:
+        _render_simulation_page(snapshot)
+    else:
+        _render_conference_page(snapshot)
 
 
 def _get_reconciliation_coverage() -> dict[str, Any]:
@@ -7451,19 +7464,16 @@ def _render_home_quick_access() -> None:
         unsafe_allow_html=True,
     )
     st.markdown('<div class="lotoia-quick-access">', unsafe_allow_html=True)
-    for row_start in (0, 3):
-        cols = st.columns(3)
-        for col_index, item in enumerate(
-            INSTITUTIONAL_QUICK_ACCESS[row_start : row_start + 3]
-        ):
-            with cols[col_index]:
-                if st.button(
-                    f"{item['icon']} {item['label']}",
-                    key=f"home_quick_{item['page_id']}",
-                    use_container_width=True,
-                ):
-                    st.session_state["institutional_page_id"] = item["page_id"]
-                    st.rerun()
+    cols = st.columns(len(INSTITUTIONAL_QUICK_ACCESS))
+    for col, item in zip(cols, INSTITUTIONAL_QUICK_ACCESS):
+        with col:
+            if st.button(
+                f"{item['icon']} {item['label']}",
+                key=f"home_quick_{item['page_id']}",
+                use_container_width=True,
+            ):
+                st.session_state["institutional_page_id"] = item["page_id"]
+                st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
 
 
@@ -7669,19 +7679,13 @@ def main() -> None:
     elif page == "clean_law15_generation":
         _render_clean_law15_generation_page(snapshot)
     elif page == "conference":
-        _render_conference_page(snapshot)
-    elif page == "simulation":
-        _render_simulation_page(snapshot)
-    elif page == "history_analytical":
-        _render_analytical_page(snapshot)
+        _render_results_page(snapshot)
     elif page == "history_institutional":
         _render_history_institutional_page(snapshot)
     elif page in ("restricted_controlled_cleanup", "clear_histories", "delete_history"):
         _render_restricted_controlled_cleanup_page(snapshot)
     elif page == "structural_coverage":
         _render_cobertura_estrutural_page(snapshot)
-    elif page == "structural_coverage_nova":
-        _render_cobertura_nova_page(snapshot)
     else:
         _render_fallback_page(snapshot)
 

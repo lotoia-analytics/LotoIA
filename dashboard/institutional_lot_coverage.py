@@ -1,4 +1,4 @@
-"""Cobertura Estrutural (um lote) e Cobertura Nova (por tamanho) — ADR 053."""
+"""Cobertura de um lote e de todos, por tamanho de cartão — ADR 053."""
 
 from __future__ import annotations
 
@@ -171,12 +171,11 @@ def render_lot_page(db_path: Any) -> None:
 
 def render_format_page(db_path: Any) -> None:
     """Todos os lotes juntos, separados por tamanho de cartão."""
-    render_performance_table(db_path)
     lots = _analyzable(cached_lots(db_path))
     sizes = sorted({lot.card_size for lot in lots})
     if not sizes:
+        st.info("Nenhum lote gravado. Gere um lote em Gerar Jogos.")
         return
-    st.markdown("---")
     choice = st.columns(2)
     size = choice[0].selectbox(
         "Tamanho do cartão",

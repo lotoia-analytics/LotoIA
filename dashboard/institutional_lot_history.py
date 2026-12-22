@@ -1,4 +1,4 @@
-"""Histórico Analítico (lotes a conferir) e Histórico Institucional (todos) — ADR 053."""
+"""Histórico: todos os lotes gravados e a situação de cada um — ADR 053."""
 
 from __future__ import annotations
 
@@ -121,28 +121,6 @@ def _render_lot_cards(
         mime="text/csv",
         key=f"{key}_download",
     )
-
-
-def render_waiting_page(db_path: Any, checkable: Collection[int]) -> None:
-    """Lotes gravados que ainda não foram conferidos."""
-    checks = _cached_checks(db_path)
-    lots = [lot for lot in cached_lots(db_path) if lot.lot_id not in checks]
-    if not lots:
-        st.success("Todos os lotes gravados já foram conferidos.")
-        return
-    columns = st.columns(2)
-    columns[0].metric("Lotes a conferir", len(lots))
-    columns[1].metric("Cartões a conferir", sum(len(lot.cards) for lot in lots))
-    rows = history_rows(lots, checks, checkable)
-    st.dataframe(
-        pd.DataFrame(rows)[
-            ["Lote", "Data", "Tamanho", "Cartões", "Gerador", "Situação", "Concurso"]
-        ],
-        hide_index=True,
-        use_container_width=True,
-        column_config=PLAIN_CONTEST,
-    )
-    _render_lot_cards(lots, checks, "waiting")
 
 
 def render_history_page(db_path: Any, checkable: Collection[int]) -> None:

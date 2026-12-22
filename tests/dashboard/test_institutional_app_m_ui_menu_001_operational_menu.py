@@ -18,25 +18,20 @@ HIDDEN_MENU_LABELS = (
     "Central ML — Calibração Supervisionada",
 )
 
-OPERATIONAL_MENU_LABELS = (
+MENU_LABELS = (
+    "Painel Inicial",
     "Gerar Jogos",
     "Conferir Resultados",
-    "Histórico Analítico",
-    "Cobertura Estrutural",
-    "Simular Resultados",
+    "Cobertura",
+    "Histórico",
 )
 
 
-def test_build_marker_v88() -> None:
-    assert BUILD_MARKER == "institutional-adm-runtime-v97"
-
-
-def test_official_sidebar_menu_has_eight_operational_items() -> None:
+def test_official_sidebar_menu_has_five_items() -> None:
     page_ids = route_inventory.official_sidebar_page_ids()
-    assert len(page_ids) == 8
+    assert len(page_ids) == 5
     assert "governance_read_only" not in page_ids
     assert "restricted_controlled_cleanup" not in page_ids
-    assert "central_ml_diagnostics" in page_ids
     assert page_ids <= route_inventory.INSTITUTIONAL_ALLOWED_PAGES
 
 
@@ -63,7 +58,32 @@ def test_official_menu_prioritizes_operational_flow() -> None:
     menu_labels = [
         label for _group, entries in route_inventory.OFFICIAL_SIDEBAR_MENU for label, _pid in entries
     ]
-    assert menu_labels[: len(OPERATIONAL_MENU_LABELS)] == list(OPERATIONAL_MENU_LABELS)
+    assert menu_labels == list(MENU_LABELS)
+
+
+def test_retired_pages_open_the_page_that_absorbed_them() -> None:
+    resolve = route_inventory.resolve_institutional_page_id
+    assert resolve("simulation") == "conference"
+    assert resolve("history_analytical") == "history_institutional"
+    assert resolve("structural_coverage_nova") == "structural_coverage"
+
+
+def test_results_page_switches_between_check_and_simulation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(
+        institutional_app, "_render_conference_page", lambda _: opened.append("check")
+    )
+    monkeypatch.setattr(
+        institutional_app, "_render_simulation_page", lambda _: opened.append("simulate")
+    )
+    for view in (institutional_app.RESULTS_CHECK, institutional_app.RESULTS_SIMULATE):
+        monkeypatch.setattr(
+            institutional_app.st, "radio", lambda *args, _view=view, **kwargs: _view
+        )
+        institutional_app._render_results_page({})
+    assert opened == ["check", "simulate"]
 
 
 def test_quick_access_excludes_governance() -> None:
@@ -72,12 +92,7 @@ def test_quick_access_excludes_governance() -> None:
     assert "Governança Institucional — read-only" not in labels
     assert "governance_read_only" not in page_ids
     assert "Central ML — Calibração Supervisionada" not in labels
-    assert "central_ml_diagnostics" in page_ids
-    assert labels[:3] == [
-        "Gerar Jogos",
-        "Conferir Resultados",
-        "Histórico Analítico",
-    ]
+    assert labels == list(MENU_LABELS[1:])
 
 
 def test_governance_route_still_resolves_when_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -108,8 +123,6 @@ def test_route_inventory_snapshot_marks_hidden_pages(monkeypatch: pytest.MonkeyP
     assert payload["menu_ui_mission"] == "M-UI-MENU-001"
     assert "governance_read_only" not in active_ids
     assert "restricted_controlled_cleanup" not in active_ids
-    assert "central_ml_diagnostics" in active_ids
     assert "governance_read_only" in removed_ids
     assert "restricted_controlled_cleanup" in removed_ids
-    assert "central_ml_diagnostics" not in removed_ids
     assert set(payload["hidden_sidebar_page_ids"]) == set(route_inventory.HIDDEN_SIDEBAR_PAGE_IDS)

@@ -28,26 +28,10 @@ REMOVED_SIDEBAR_LABELS = (
     "Analítico observacional",
 )
 
-OFFICIAL_SIDEBAR_LABELS = (
-    "Gerar Jogos",
-    "Conferir Resultados",
-    "Histórico Analítico",
-    "Cobertura Estrutural",
-    "Simular Resultados",
-    "Análise ML",
-    "Painel Inicial Institucional",
-    "Histórico Institucional",
-)
 
-
-def test_build_marker_v88_menu_cleanup() -> None:
-    assert BUILD_MARKER == "institutional-adm-runtime-v97"
-    assert institutional_app.APP_BUILD == BUILD_MARKER
-
-
-def test_official_sidebar_menu_has_eight_items() -> None:
+def test_official_sidebar_menu_has_five_items() -> None:
     page_ids = route_inventory.official_sidebar_page_ids()
-    assert len(page_ids) == 8
+    assert len(page_ids) == 5
     assert page_ids <= route_inventory.INSTITUTIONAL_ALLOWED_PAGES
 
 
@@ -62,20 +46,18 @@ def test_sidebar_source_uses_official_menu_constant() -> None:
 
 
 def test_legacy_routes_redirect_safely() -> None:
-    assert route_inventory.resolve_institutional_page_id("institutional_simulation_backtesting") == "simulation"
+    assert route_inventory.resolve_institutional_page_id("institutional_simulation_backtesting") == "conference"
     assert route_inventory.resolve_institutional_page_id("summary_benchmark") == "structural_coverage"
     assert route_inventory.resolve_institutional_page_id("hb_metrics") == "structural_coverage"
     assert route_inventory.resolve_institutional_page_id("comparative_history") == "structural_coverage"
     assert route_inventory.resolve_institutional_page_id("audit_monitoring_conference") == "conference"
     assert route_inventory.resolve_institutional_page_id("audit_monitoring_missing_numbers") == "structural_coverage"
-    assert route_inventory.resolve_institutional_page_id("audit_monitoring_side_leak") == "central_ml_diagnostics"
-    assert route_inventory.resolve_institutional_page_id("Central ML Assistiva") == "central_ml_diagnostics"
     assert route_inventory.resolve_institutional_page_id("core_002_read_only") == "governance_read_only"
 
 
 def test_canonical_page_id_applies_m_vis_057_fallbacks() -> None:
     assert institutional_app._canonical_page_id("Benchmark resumido") == "structural_coverage"
-    assert institutional_app._canonical_page_id("Simulação Institucional / Backtesting") == "simulation"
+    assert institutional_app._canonical_page_id("Simulação Institucional / Backtesting") == "conference"
     assert institutional_app._canonical_page_id("Núcleo Lei 15 — CORE_002") == "governance_read_only"
     assert institutional_app._canonical_page_id("Conferência por concurso") == "conference"
 
@@ -84,7 +66,7 @@ def test_canonical_page_id_applies_m_vis_057_fallbacks() -> None:
     ("legacy_page_id", "expected_page"),
     [
         ("summary_benchmark", "structural_coverage"),
-        ("institutional_simulation_backtesting", "simulation"),
+        ("institutional_simulation_backtesting", "conference"),
         ("core_002_read_only", "governance_read_only"),
         ("audit_monitoring_conference", "conference"),
     ],
@@ -127,6 +109,4 @@ def test_route_inventory_active_routes_match_official_menu() -> None:
 def test_main_dispatch_keeps_core_pages() -> None:
     source = inspect.getsource(institutional_app.main)
     assert 'elif page == "structural_coverage"' in source
-    assert 'elif page == "central_ml_diagnostics"' in source
     assert 'elif page == "conference"' in source
-    assert 'elif page == "simulation"' in source
