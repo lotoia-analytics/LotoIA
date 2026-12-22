@@ -70,6 +70,7 @@ from lotoia.analytics.scientific_calibration_engine import (
     register_calibration_decision,
     recommend_next_strategy,
 )
+from lotoia.generation.spread_batch import STRATEGY as SPREAD_STRATEGY
 from lotoia.governance.scientific_commander import validate_scientific_batch
 from lotoia.governance.output_commander import (
     game_signature as _game_signature,
@@ -189,6 +190,11 @@ from dashboard.institutional_db_runtime import (
 from dashboard.institutional_operational_generation import (
     build_operational_generation_index,
     resolve_operational_generation_label,
+)
+from dashboard.institutional_official_patterns import (
+    build_spread_generation_payload,
+    is_spread_generation_enabled,
+    render_official_patterns_expander,
 )
 from dashboard.institutional_operational_structural_coverage import (
     EMPTY_OPERATIONAL_MESSAGE,
@@ -938,8 +944,12 @@ def _invoke_sovereign_adm_generate_best_games(
     calibration_plan: dict[str, Any] | None = None,
     use_volume_coverage: bool = False,
     game_size: int = 15,
+    target_contest: int | None = None,
 ) -> dict[str, Any]:
-    """Único path preparado para geração ADM Lei 15 (LEI15_CORE_002 / ADR-047)."""
+    """Único path preparado para geração ADM Lei 15 (LEI15_CORE_002 / ADR-047).
+
+    Por padrão gera jogos espalhados dentro dos padrões oficiais (ADR 052).
+    """
     resolved_label = _resolve_adm_sovereign_batch_label(
         batch_label or SOVEREIGN_BATCH_LABEL
     )
@@ -1032,6 +1042,19 @@ def _invoke_sovereign_adm_generate_best_games(
         except Exception as exc:
             logger.warning(f"Volume+Cobertura falhou, usando fluxo tradicional: {exc}")
             # Fallback para fluxo tradicional
+
+    if is_spread_generation_enabled():
+        return {
+            **build_spread_generation_payload(
+                requested_count=int(requested_count),
+                card_format=int(game_size),
+                seed=int(seed if seed is not None else time.time_ns() % 1_000_000_000),
+                target_contest=target_contest,
+            ),
+            "ml_enabled": effective_ml,
+            "analysis_batch_label": resolved_label,
+            "volume_coverage_enabled": False,
+        }
 
     # Fluxo tradicional
     from lotoia.generator.basic_generator import generate_best_games
@@ -16137,6 +16160,10 @@ def _expand_generation_games_for_format(
 ) -> list[dict[str, Any]]:
     expanded_games: list[dict[str, Any]] = []
     for index, game in enumerate(games, start=1):
+        if game.get("generation_strategy") == SPREAD_STRATEGY:
+            # O cartão já nasce no tamanho pedido; não recebe reservas fixas.
+            expanded_games.append(dict(game))
+            continue
         core_numbers = list(game.get("numbers", []) or [])
         core, reserves, final_card = _expand_official_card(
             core_numbers, card_format, game_index=index
@@ -17060,6 +17087,7 @@ def _persist_clean_law15_generation_history(
         "multidezena_subordinate_core_002": int(selected_card_format) > 15,
         "multidezena_not_lei15a": True,
         "sovereign_generation_path": "generate_best_games",
+        "spread_generation": dict(result.get("spread_generation") or {}),
         "ml_enabled": ml_enabled,
         "ml_operational_status": str(ml_bundle.get("ml_operational_status") or ""),
         "supervised_ml_mission": str(ml_bundle.get("supervised_ml_mission") or ""),
@@ -19798,7 +19826,9 @@ def _run_clean_law15_generation(
         seed=seed,
         use_volume_coverage=use_volume_coverage,
         game_size=resolved_card_format,
+        target_contest=target_contest,
     )
+    spread_generation = dict(sovereign_payload.get("spread_generation") or {})
     if sovereign_payload.get("hierarchy_blocked"):
         return build_hierarchy_blocked_generation_result(
             hierarchy_bundle=dict(
@@ -19825,7 +19855,8 @@ def _run_clean_law15_generation(
             is_agent_operador_ml_enabled,
         )
 
-        if is_agent_operador_ml_enabled():
+        # O agente troca jogos olhando só o núcleo, o que desfaria o espalhamento.
+        if is_agent_operador_ml_enabled() and not spread_generation:
             agent_result = execute_agent_operador_ml_pre_delivery(
                 requested_quantity=total_games,
                 card_format=int(resolved_card_format),
@@ -20007,6 +20038,7 @@ def _run_clean_law15_generation(
         "gp_delivery_status": agent_delivery_status
         or str(agent_operador_ml_trace.get("gp_delivery_status") or ""),
         "selected_card_format": int(resolved_card_format),
+        "spread_generation": spread_generation,
     }
 
 
@@ -20127,6 +20159,7 @@ def _render_clean_law15_generation_page(snapshot: dict[str, Any]) -> None:
     )
     if result:
         render_technical_expander(result, diagnostics=diagnostics)
+    render_official_patterns_expander(latest_contest_number)
     render_six_bases_expander()
 
 
