@@ -12,15 +12,15 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from lotoia.database.database import DEFAULT_DATABASE_PATH, GeneratedGame, GenerationEvent, get_session
-from lotoia.governance.lei15_core_002_sovereign import is_sovereign_core_label
-from lotoia.ml.overlap_format_thresholds import (
+from lotoia.database.database import DEFAULT_DATABASE_PATH, GeneratedGame, GenerationEvent, get_session  # noqa: E402
+from lotoia.governance.lei15_core_002_sovereign import is_sovereign_core_label  # noqa: E402
+from lotoia.ml.overlap_format_thresholds import (  # noqa: E402
     LEGACY_NEAR_DUPLICATE_OVERLAP_15D,
     MISSION_ID_067,
     build_ml_format_aware_memory,
     classify_similarity_for_format,
 )
-from lotoia.statistics.card_structure import compute_gp_redundancy, resolve_cartao_final_from_game
+from lotoia.statistics.card_structure import compute_gp_redundancy, resolve_cartao_final_from_game  # noqa: E402
 
 
 def _resolve_cards(session, generation_event_id: int) -> tuple[list[list[int]], str, int]:

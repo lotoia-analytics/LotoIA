@@ -13,11 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from lotoia.database.database import DEFAULT_DATABASE_PATH, GeneratedGame, GenerationEvent, get_session
-from lotoia.governance.lei15_core_002_sovereign import is_sovereign_core_label
-from lotoia.ml.structural_concentration_audit import MISSION_ID, audit_structural_concentration
-from lotoia.observability.card_structure_diagnostics import _load_official_cards
-from lotoia.statistics.card_structure import resolve_cartao_final_from_game
+from lotoia.database.database import DEFAULT_DATABASE_PATH, GeneratedGame, GenerationEvent, get_session  # noqa: E402
+from lotoia.governance.lei15_core_002_sovereign import is_sovereign_core_label  # noqa: E402
+from lotoia.ml.structural_concentration_audit import MISSION_ID, audit_structural_concentration  # noqa: E402
+from lotoia.observability.card_structure_diagnostics import _load_official_cards  # noqa: E402
+from lotoia.statistics.card_structure import resolve_cartao_final_from_game  # noqa: E402
 
 
 def _serialize_game(row: GeneratedGame) -> dict[str, Any]:

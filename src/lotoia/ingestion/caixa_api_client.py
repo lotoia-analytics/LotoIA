@@ -10,6 +10,8 @@ from requests.exceptions import RequestException
 
 
 DEFAULT_CAIXA_LOTOFACIL_URL = "https://servicebus2.caixa.gov.br/portaldeloterias/api/lotofacil"
+# Espelho publico dos resultados. A Caixa responde 403 a servidores fora do Brasil (Railway, GitHub Actions).
+DEFAULT_MIRROR_LOTOFACIL_URL = "https://loteriascaixa-api.herokuapp.com/api/lotofacil"
 
 
 @dataclass(frozen=True)
@@ -56,8 +58,10 @@ class CaixaApiClient:
         max_retries: int = 3,
         retry_backoff_seconds: float = 0.75,
         session: requests.Session | None = None,
+        mirror_url: str | None = DEFAULT_MIRROR_LOTOFACIL_URL,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        self.mirror_url = mirror_url.rstrip("/") if mirror_url else ""
         self.timeout_seconds = timeout_seconds
         self.max_retries = max(1, max_retries)
         self.retry_backoff_seconds = max(0.0, retry_backoff_seconds)
@@ -70,13 +74,37 @@ class CaixaApiClient:
         self.last_response_preview: str = ""
 
     def fetch_latest(self) -> CaixaContestResult:
-        payload = self._request_json(self.base_url)
-        return self._normalize(payload, self.base_url)
+        return self._fetch(self.base_url, "latest")
 
     def fetch_contest(self, contest_number: int) -> CaixaContestResult:
-        url = f"{self.base_url}/{contest_number}"
-        payload = self._request_json(url)
-        return self._normalize(payload, url)
+        result = self._fetch(f"{self.base_url}/{contest_number}", str(contest_number))
+        if result.contest_number != int(contest_number):
+            raise ValueError(f"Fonte retornou o concurso {result.contest_number} em vez do {contest_number}.")
+        return result
+
+    def _fetch(self, official_url: str, mirror_path: str) -> CaixaContestResult:
+        try:
+            return self._normalize(self._request_json(official_url), official_url)
+        except RuntimeError as official_error:
+            if not self.mirror_url:
+                raise
+            official_status = self.last_http_status
+            mirror_url = f"{self.mirror_url}/{mirror_path}"
+            try:
+                payload = self._request_json(mirror_url)
+                return self._normalize(self._from_mirror(payload), mirror_url)
+            except Exception as mirror_error:
+                self.last_http_status = official_status
+                raise RuntimeError(f"{official_error} Espelho tambem falhou: {mirror_error}") from official_error
+
+    @staticmethod
+    def _from_mirror(payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "numero": payload.get("concurso"),
+            "dataApuracao": payload.get("data"),
+            "listaDezenas": payload.get("dezenas"),
+            "source": "loteriascaixa-api",
+        }
 
     def fetch_contests(self, contest_numbers: list[int]) -> list[CaixaContestResult]:
         return [self.fetch_contest(contest_number) for contest_number in contest_numbers]
@@ -130,6 +158,8 @@ class CaixaApiClient:
         normalized_numbers = [int(str(number).lstrip("0") or "0") for number in numbers]
         if len(normalized_numbers) != 15:
             raise ValueError("Resposta oficial nao contem 15 dezenas.")
+        if len(set(normalized_numbers)) != 15 or not all(1 <= number <= 25 for number in normalized_numbers):
+            raise ValueError("Resposta oficial contem dezenas repetidas ou fora de 1 a 25.")
         return CaixaContestResult(
             contest_number=contest_number,
             draw_date=raw_date,

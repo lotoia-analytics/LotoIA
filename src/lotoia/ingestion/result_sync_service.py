@@ -51,7 +51,7 @@ class ResultSyncSummary:
 class ResultSyncService:
     """Official draw synchronization service with conservative persistence."""
 
-    MAX_SYNCED_CONTESTS_PER_RUN = 10
+    MAX_SYNCED_CONTESTS_PER_RUN = 200
     CONTROLLED_FALLBACK_LATEST_CONTEST = 3702
     CONTROLLED_FALLBACK_LATEST_SOURCE = "manual://controlled-fallback/lotofacil/3702"
     CONTROLLED_FALLBACK_LATEST_PAYLOAD: dict[str, Any] = {
@@ -156,27 +156,28 @@ class ResultSyncService:
             if last_imported <= 0:
                 last_imported = int(self.repository.get_official_history_max_contest() or 0)
 
+            if latest_error is not None and latest_contest <= last_imported:
+                # O resultado de reserva e antigo: nunca sobrescrever o banco nem informar sucesso.
+                raise latest_error
+
             synced_contests: list[int] = []
             contests_to_sync = [latest_contest]
-            gap = latest_contest - last_imported
-            if 0 < last_imported < latest_contest and gap <= self.MAX_SYNCED_CONTESTS_PER_RUN:
-                contests_to_sync = list(range(last_imported + 1, latest_contest + 1))
+            if 0 < last_imported < latest_contest:
+                # Do mais antigo para o mais novo, para nunca deixar concursos faltando no meio.
+                last_to_sync = min(latest_contest, last_imported + self.MAX_SYNCED_CONTESTS_PER_RUN)
+                contests_to_sync = list(range(last_imported + 1, last_to_sync + 1))
 
             provider_payload_count = len(contests_to_sync)
             for contest_number in contests_to_sync:
-                try:
-                    contest = latest if contest_number == latest_contest else self.client.fetch_contest(contest_number)
-                    with self.repository.transaction() as tx:
-                        self.repository.save_contest(
-                            contest.to_contest_record(),
-                            commit=False,
-                            session=tx,
-                        )
-                    synced_contests.append(contest.contest_number)
-                except Exception:
-                    if contest_number == latest_contest:
-                        raise
-                    continue
+                contest = latest if contest_number == latest_contest else self.client.fetch_contest(contest_number)
+                with self.repository.transaction() as tx:
+                    self.repository.save_contest(
+                        contest.to_contest_record(),
+                        commit=False,
+                        session=tx,
+                    )
+                synced_contests.append(contest.contest_number)
+            latest_contest = synced_contests[-1]
 
             confirmation = self.repository.confirm_sync_persistence(latest_contest)
             if not confirmation.get("ok"):
