@@ -24,7 +24,7 @@ OUTSIDE = "Fora da conferência"
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def _cached_checks(_db_path: Any) -> dict[int, LotCheck]:
+def cached_checks(_db_path: Any) -> dict[int, LotCheck]:
     return load_latest_checks(_db_path)
 
 
@@ -139,7 +139,7 @@ def _render_lot_cards(
 
 def render_history_page(db_path: Any, checkable: Collection[int]) -> None:
     """Todos os lotes gravados, com o resultado da última conferência."""
-    checks = _cached_checks(db_path)
+    checks = cached_checks(db_path)
     lots = cached_lots(db_path)
     if not lots:
         st.info("Nenhum lote gravado. Gere um lote em Gerar Jogos.")

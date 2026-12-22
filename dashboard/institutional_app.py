@@ -76,13 +76,23 @@ from lotoia.statistics.hit_counts import decompose_hit_counts
 from dashboard.institutional_governance import (
     render_governance_read_only_page,
 )
+from dashboard.institutional_home import (
+    hero_html,
+    latest_result,
+    render_prized_cards,
+    waiting_lots,
+    waiting_message,
+)
+from dashboard.institutional_theme import PANEL_CSS
 from dashboard.institutional_lot_history import (
     WAITING,
+    cached_checks,
     early_check_warning,
     render_history_page,
 )
 from dashboard.institutional_lot_coverage import (
     best_prize,
+    cached_lots,
     render_format_page,
     render_lot_page,
     render_performance_table,
@@ -229,7 +239,8 @@ from lotoia.governance.cloud_runtime_policy import (
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 logger = logging.getLogger(__name__)
 REPORTS_DIR = PROJECT_ROOT / "reports"
-LOGO_PATH = PROJECT_ROOT / "assets" / "logo.png"
+LOGO_PATH = PROJECT_ROOT / "assets" / "brand" / "lotoia-logo.png"
+ICON_PATH = PROJECT_ROOT / "assets" / "brand" / "lotoia-favicon-64.png"
 HB_GEOMETRY_DIR = Path(os.fspath(DEFAULT_HB_GEOMETRY_DIR))
 HB_GEOMETRY_PROGRESS_FILE = HB_GEOMETRY_DIR / "hb_geometry_audit.progress.json"
 HB_GEOMETRY_JSON_FILE = HB_GEOMETRY_DIR / "hb_geometry_audit.json"
@@ -479,13 +490,6 @@ PAGE_TARGETS = {
     "Gerador ADM CORE_002 — Geração Soberana Controlada": "clean_law15_generation",
     "Gerador ADM - Lei 15 Limpo": "clean_law15_generation",
 }
-
-INSTITUTIONAL_QUICK_ACCESS: list[dict[str, str]] = [
-    {"icon": "🎯", "label": "Gerar Jogos", "page_id": "clean_law15_generation"},
-    {"icon": "✅", "label": "Conferir Resultados", "page_id": "conference"},
-    {"icon": "🧱", "label": "Cobertura", "page_id": "structural_coverage"},
-    {"icon": "📊", "label": "Histórico", "page_id": "history_institutional"},
-]
 
 COVERAGE_ONE_LOT = "Um lote"
 COVERAGE_BY_SIZE = "Todos os lotes, por tamanho de cartão"
@@ -774,261 +778,7 @@ def _resolve_active_commit() -> str:
 
 
 def _apply_institutional_styles() -> None:
-    st.markdown(
-        """
-        <style>
-        .block-container { padding-top: 1.0rem; padding-bottom: 2rem; max-width: 100%; }
-        section[data-testid="stMain"] > div.block-container {
-            max-width: 100%;
-            padding-left: 1.1rem;
-            padding-right: 1.1rem;
-        }
-        .stApp { background: linear-gradient(180deg, #fbfdff 0%, #f2f6fb 100%); }
-        section[data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #f7fbff 0%, #eef4fa 100%);
-            border-right: 1px solid rgba(18, 52, 86, 0.10);
-        }
-        section[data-testid="stSidebar"] .block-container {
-            padding-top: 0.55rem;
-            padding-left: 0.8rem;
-            padding-right: 0.8rem;
-        }
-        section[data-testid="stSidebar"] img {
-            width: 96% !important;
-            max-width: 340px !important;
-            display: block;
-            margin: -0.2rem auto 0.7rem auto;
-        }
-        .lotoia-sidebar-divider {
-            border-top: 1px solid rgba(18, 52, 86, 0.14);
-            margin: 0.6rem 0;
-        }
-        .lotoia-nav-hint {
-            font-size: 0.84rem;
-            letter-spacing: 0.07em;
-            text-transform: uppercase;
-            color: #7a8795;
-            margin-bottom: 0.35rem;
-        }
-        .lotoia-sidebar-title {
-            color: #123456;
-            font-size: 1.18rem;
-            font-weight: 800;
-            letter-spacing: 0.01em;
-            margin: 0.1rem 0 0.15rem 0;
-        }
-        .lotoia-section-title {
-            font-size: 2.04rem;
-            font-weight: 800;
-            color: #123456;
-            margin-bottom: 0.2rem;
-            letter-spacing: 0.01em;
-        }
-        .lotoia-section-subtitle {
-            font-size: 1.10rem;
-            color: #5a6b7e;
-            margin-bottom: 1rem;
-            line-height: 1.5;
-        }
-        .lotoia-kpi-card {
-            background: linear-gradient(180deg, #ffffff 0%, #f7fbff 100%);
-            border: 1px solid rgba(18, 52, 86, 0.10);
-            border-radius: 16px;
-            padding: 0.95rem 1rem 0.85rem 1rem;
-            box-shadow: 0 6px 22px rgba(18, 52, 86, 0.05);
-            min-height: 114px;
-        }
-        .lotoia-kpi-label {
-            color: #5a6b7e;
-            font-size: 0.76rem;
-            text-transform: uppercase;
-            letter-spacing: 0.12em;
-            margin-bottom: 0.35rem;
-        }
-        .lotoia-kpi-value {
-            color: #123456;
-            font-size: 1.72rem;
-            font-weight: 800;
-            line-height: 1.1;
-            margin-bottom: 0.3rem;
-        }
-        .lotoia-kpi-caption {
-            color: #718399;
-            font-size: 0.8rem;
-            line-height: 1.4;
-        }
-        .lotoia-operational-hint {
-            color: #6d7f92;
-            font-size: 0.86rem;
-            margin-top: -0.15rem;
-            margin-bottom: 0.5rem;
-        }
-        div[data-testid="stMetric"] {
-            background: #ffffff;
-            border: 1px solid rgba(18, 52, 86, 0.10);
-            border-radius: 14px;
-            padding: 0.85rem 0.95rem;
-            box-shadow: 0 4px 14px rgba(18, 52, 86, 0.04);
-        }
-        div[data-testid="stMetric"] label {
-            color: #5a6b7e;
-            font-size: 0.78rem;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-        }
-        div[data-testid="stMetric"] [data-testid="metric-container"] {
-            gap: 0.2rem;
-        }
-        div[data-testid="stMetric"] [data-testid="stMetricValue"] {
-            color: #123456;
-            font-weight: 800;
-        }
-        section[data-testid="stMain"] .stButton > button {
-            border-radius: 12px;
-            border: 1px solid rgba(18, 52, 86, 0.12);
-            background: #ffffff;
-            color: #123456;
-            min-height: 38px;
-            font-weight: 700;
-            box-shadow: 0 3px 10px rgba(18, 52, 86, 0.04);
-        }
-        section[data-testid="stMain"] .stButton > button:hover {
-            border-color: rgba(18, 52, 86, 0.20);
-            background: #f8fbff;
-        }
-        section[data-testid="stMain"] .stButton > button[kind="primary"] {
-            background: linear-gradient(180deg, #ff6666 0%, #ff4d4d 100%);
-            color: #ffffff;
-            border-color: rgba(255, 77, 77, 0.35);
-        }
-        section[data-testid="stMain"] .stButton > button[kind="primary"]:hover {
-            background: linear-gradient(180deg, #ff7777 0%, #ff5f5f 100%);
-            color: #ffffff;
-        }
-        .lotoia-table-wrap {
-            padding-top: 0.15rem;
-            padding-bottom: 0.15rem;
-        }
-        section[data-testid="stSidebar"] .stButton > button {
-            min-height: 36px;
-            padding-top: 0.4rem;
-            padding-bottom: 0.4rem;
-            border-radius: 10px;
-            font-size: 1.02rem;
-        }
-        .lotoia-sidebar-group {
-            font-size: 0.88rem;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: #6f8195;
-            margin: 0.55rem 0 0.30rem 0;
-            font-weight: 900;
-        }
-        .lotoia-sidebar-subgroup {
-            font-size: 0.80rem;
-            letter-spacing: 0.10em;
-            text-transform: uppercase;
-            color: #8b97a8;
-            margin: 0.55rem 0 0.25rem 0;
-        }
-        .lotoia-home-header {
-            background: #ffffff;
-            border: 1px solid rgba(18, 52, 86, 0.10);
-            border-radius: 16px;
-            box-shadow: 0 6px 22px rgba(18, 52, 86, 0.05);
-            padding: 1.25rem 1.5rem;
-            margin-bottom: 1rem;
-        }
-        .lotoia-home-brand-name {
-            font-size: 1.65rem;
-            font-weight: 800;
-            color: #123456;
-        }
-        .lotoia-home-brand-sub {
-            font-size: 0.82rem;
-            color: #5a6b7e;
-            margin-top: 0.15rem;
-        }
-        .lotoia-home-contest-label {
-            font-size: 0.72rem;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: #5a6b7e;
-        }
-        .lotoia-home-contest-value {
-            font-size: 2.2rem;
-            font-weight: 800;
-            color: #4f8ef7;
-            line-height: 1;
-        }
-        .lotoia-pill {
-            display: inline-block;
-            padding: 0.28rem 0.75rem;
-            border-radius: 999px;
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-        }
-        .lotoia-pill-success { background: rgba(46, 204, 113, 0.15); color: #1f8f4d; border: 1px solid rgba(46, 204, 113, 0.35); }
-        .lotoia-pill-warning { background: rgba(243, 156, 18, 0.15); color: #a66a00; border: 1px solid rgba(243, 156, 18, 0.35); }
-        .lotoia-pill-danger { background: rgba(231, 76, 60, 0.15); color: #b83227; border: 1px solid rgba(231, 76, 60, 0.35); }
-        .lotoia-pill-info { background: rgba(79, 142, 247, 0.15); color: #2f6fd6; border: 1px solid rgba(79, 142, 247, 0.35); }
-        .lotoia-metric-card {
-            background: #ffffff;
-            border: 1px solid rgba(18, 52, 86, 0.10);
-            border-radius: 14px;
-            box-shadow: 0 4px 14px rgba(18, 52, 86, 0.04);
-            padding: 1rem 1.1rem;
-            min-height: 118px;
-        }
-        .lotoia-metric-label {
-            font-size: 0.72rem;
-            letter-spacing: 0.10em;
-            text-transform: uppercase;
-            color: #5a6b7e;
-            margin-bottom: 0.35rem;
-        }
-        .lotoia-metric-value {
-            font-size: 1.85rem;
-            font-weight: 800;
-            color: #123456;
-            line-height: 1.1;
-        }
-        .lotoia-metric-value-accent { color: #4f8ef7; }
-        .lotoia-metric-value-success { color: #1f8f4d; }
-        .lotoia-metric-value-danger { color: #b83227; }
-        .lotoia-metric-caption {
-            font-size: 0.78rem;
-            color: #718399;
-            margin-top: 0.35rem;
-        }
-        .lotoia-status-panel {
-            background: #ffffff;
-            border: 1px solid rgba(18, 52, 86, 0.10);
-            border-radius: 14px;
-            box-shadow: 0 4px 14px rgba(18, 52, 86, 0.04);
-            padding: 1rem 1.1rem;
-            margin: 0.75rem 0 1rem 0;
-        }
-        .lotoia-section-heading {
-            font-size: 0.95rem;
-            font-weight: 700;
-            color: #123456;
-            margin: 0 0 0.65rem 0;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-        }
-        .lotoia-quick-access .stButton > button {
-            min-height: 96px;
-            font-size: 0.95rem;
-            line-height: 1.35;
-            white-space: normal;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(PANEL_CSS, unsafe_allow_html=True)
 
 
 def _render_sidebar_logo() -> None:
@@ -5324,41 +5074,24 @@ def _compare_games_against_contest(
 def _render_sidebar(page: str, snapshot: dict[str, Any]) -> str:
     _apply_institutional_styles()
     _render_sidebar_logo()
-    st.sidebar.markdown(
-        '<div class="lotoia-sidebar-divider"></div>', unsafe_allow_html=True
-    )
-    st.sidebar.markdown(
-        '<div class="lotoia-nav-hint">Menu</div>',
-        unsafe_allow_html=True,
-    )
-    st.sidebar.caption(f"build={APP_BUILD}")
-    st.sidebar.caption(f"commit={_resolve_active_commit()}")
-
-    def _nav_entry(
-        label: str, page_id: str | None = None, *, disabled: bool = False
-    ) -> None:
-        resolved_page_id = page_id or PAGE_TARGETS.get(label, label)
-        if st.sidebar.button(label, key=f"nav_{resolved_page_id}", disabled=disabled):
-            st.session_state["institutional_page_id"] = str(resolved_page_id)
-            st.rerun()
-
-    for group_index, (group_name, entries) in enumerate(OFFICIAL_SIDEBAR_MENU):
-        if group_index > 0:
-            st.sidebar.markdown(
-                '<div class="lotoia-sidebar-divider"></div>', unsafe_allow_html=True
-            )
-        st.sidebar.markdown(
-            f'<div class="lotoia-sidebar-group">{group_name}</div>',
-            unsafe_allow_html=True,
-        )
-        for label, page_id in entries:
-            _nav_entry(label, page_id)
-        if group_name == "Operacional":
-            st.sidebar.caption("Gerar, conferir e acompanhar os lotes.")
-
-    choice = resolve_institutional_page_id(
+    current = resolve_institutional_page_id(
         _canonical_page_id(st.session_state.get("institutional_page_id") or page)
     )
+
+    def _nav_entry(label: str, page_id: str) -> None:
+        if st.sidebar.button(
+            label,
+            key=f"nav_{page_id}",
+            type="primary" if page_id == current else "secondary",
+        ):
+            st.session_state["institutional_page_id"] = str(page_id)
+            st.rerun()
+
+    for _group_name, entries in OFFICIAL_SIDEBAR_MENU:
+        for label, page_id in entries:
+            _nav_entry(label, page_id)
+
+    choice = current
     if choice not in INSTITUTIONAL_ALLOWED_PAGES:
         choice = resolve_institutional_page_id(_canonical_page_id(page))
     if choice not in INSTITUTIONAL_ALLOWED_PAGES:
@@ -5366,6 +5099,8 @@ def _render_sidebar(page: str, snapshot: dict[str, Any]) -> str:
     st.session_state["institutional_page_id"] = choice
     st.sidebar.divider()
     st.sidebar.caption("Banco de dados conectado")
+    st.sidebar.caption(f"build={APP_BUILD}")
+    st.sidebar.caption(f"commit={_resolve_active_commit()}")
     return choice
 
 
@@ -7432,44 +7167,6 @@ def _load_global_best_hits() -> int:
         return 0
 
 
-def _render_home_metric_card(
-    label: str, value: str, *, caption: str = "", value_class: str = ""
-) -> None:
-    value_html = f'<div class="lotoia-metric-value {value_class}">{value}</div>'
-    caption_html = (
-        f'<div class="lotoia-metric-caption">{caption}</div>' if caption else ""
-    )
-    st.markdown(
-        f"""
-        <div class="lotoia-metric-card">
-            <div class="lotoia-metric-label">{label}</div>
-            {value_html}
-            {caption_html}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def _render_home_quick_access() -> None:
-    st.markdown(
-        '<div class="lotoia-section-heading">Acesso rápido</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown('<div class="lotoia-quick-access">', unsafe_allow_html=True)
-    cols = st.columns(len(INSTITUTIONAL_QUICK_ACCESS))
-    for col, item in zip(cols, INSTITUTIONAL_QUICK_ACCESS):
-        with col:
-            if st.button(
-                f"{item['icon']} {item['label']}",
-                key=f"home_quick_{item['page_id']}",
-                use_container_width=True,
-            ):
-                st.session_state["institutional_page_id"] = item["page_id"]
-                st.rerun()
-    st.markdown("</div>", unsafe_allow_html=True)
-
-
 def _render_home_page(snapshot: dict[str, Any]) -> None:
     snapshot = _live_institutional_snapshot(snapshot)
     live_counts = dict(snapshot.get("counts") or {})
@@ -7496,73 +7193,16 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
             "sync_status": "UNAVAILABLE",
             "sync_message": DB_UNAVAILABLE_LABEL,
         }
-    contest_number = monitored_contest.get("contest_number")
-    contest_display = str(monitored_contest.get("display_contest_number") or "—")
-    contest_source = str(
-        monitored_contest.get("source") or MONITORED_CONTEST_SOURCE_LABEL
+    latest_contest = _safe_int(monitored_contest.get("contest_number"), default=None)
+    lots = cached_lots(DB_PATH)
+    checks = cached_checks(DB_PATH)
+    result = latest_result(lots, checks)
+    drawn = (
+        (_load_imported_contest(result.contest) or {}).get("dezenas", [])
+        if result
+        else []
     )
-    latest_reconciliation = _load_latest_reconciliation_summary() or {}
-    latest_generation = (_load_generation_history_light(limit=1) or [{}])[0]
-    generated_games = int(live_counts.get("generated_games", 0) or 0)
-    generation_events = int(live_counts.get("generation_events", 0) or 0)
-    reconciliation_runs = int(live_counts.get("reconciliation_runs", 0) or 0)
-    best_hits = _load_global_best_hits()
-    backend = str(snapshot.get("backend", "-") or "-")
-    backend_ok = backend.lower() == "postgresql"
-    last_reconciliation_date = (
-        str(latest_reconciliation.get("created_at", "") or "")[:10] or "—"
-    )
-    active_commit = _resolve_active_commit()
-
-    st.markdown('<div class="lotoia-home-header">', unsafe_allow_html=True)
-    header_cols = st.columns([2.2, 1.2, 1.4, 0.8])
-    with header_cols[0]:
-        brand_cols = st.columns([0.28, 0.72])
-        with brand_cols[0]:
-            if LOGO_PATH.exists():
-                st.image(str(LOGO_PATH), width=72)
-        with brand_cols[1]:
-            st.markdown(
-                """
-                <div class="lotoia-home-brand">
-                    <div class="lotoia-home-brand-name">Painel Institucional LotoIA</div>
-                    <div class="lotoia-home-brand-sub">Jogos da Lotofácil dentro dos padrões oficiais e espalhados</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-    with header_cols[1]:
-        st.markdown(
-            f"""
-            <div class="lotoia-home-clock">
-                <div style="font-size:0.72rem; letter-spacing:0.1em; text-transform:uppercase; opacity:0.8;">Versão</div>
-                <div>{BUILD_MARKER}</div>
-                <div style="font-size:0.78rem; opacity:0.85;">commit {active_commit}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with header_cols[2]:
-        st.markdown(
-            f"""
-            <div>
-                <div class="lotoia-home-contest-label">Último concurso</div>
-                <div class="lotoia-home-contest-value">{contest_display}</div>
-                <div style="font-size:0.72rem; opacity:0.85; margin-top:0.25rem;">Origem: {contest_source}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with header_cols[3]:
-        st.markdown(
-            """
-            <div style="text-align:right;">
-                <span class="lotoia-pill lotoia-pill-success">ATIVO</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    st.markdown("</div>", unsafe_allow_html=True)
+    st.markdown(hero_html(result, drawn, latest_contest), unsafe_allow_html=True)
 
     if monitored_contest.get("sync_status") == "SYNC_DIVERGENCE":
         st.warning(str(monitored_contest.get("sync_message") or ""))
@@ -7573,51 +7213,40 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
     if monitored_contest.get("outlier_message"):
         st.warning(str(monitored_contest.get("outlier_message") or ""))
 
+    render_prized_cards(result, drawn)
+
+    table_column, waiting_column = st.columns([2.9, 1])
+    with table_column:
+        render_performance_table(DB_PATH)
+    with waiting_column:
+        waiting = waiting_lots(lots, checks, _checkable_lot_ids())
+        title, detail = waiting_message(waiting, latest_contest)
+        with st.container(border=True):
+            st.markdown(f"##### {title}")
+            st.write(detail)
+            if st.button(
+                "Conferir" if waiting else "Gerar jogos",
+                key="home_next_step",
+                type="primary",
+                use_container_width=True,
+            ):
+                st.session_state["institutional_page_id"] = (
+                    "conference" if waiting else "clean_law15_generation"
+                )
+                st.rerun()
+
     hits_distribution = _load_hits_distribution()
     checked_cards = sum(row["count"] for row in hits_distribution)
-    prized_cards = sum(row["count"] for row in hits_distribution if row["hits"] >= 11)
-    coverage = _get_reconciliation_coverage()
-
-    metric_cols = st.columns(4)
-    with metric_cols[0]:
-        _render_home_metric_card(
-            "Cartões gerados",
-            str(generated_games),
-            caption=f"em {generation_events} lotes",
-        )
-    with metric_cols[1]:
-        _render_home_metric_card(
-            "Conferências",
-            str(reconciliation_runs),
-            caption=f"última: {last_reconciliation_date}",
-        )
-    with metric_cols[2]:
-        _render_home_metric_card(
-            "Cartões premiados",
-            str(prized_cards),
-            value_class="lotoia-metric-value-accent",
-            caption=f"de {checked_cards} conferidos",
-        )
-    with metric_cols[3]:
-        _render_home_metric_card(
-            "Melhor prêmio",
-            best_prize(best_hits),
-            value_class="lotoia-metric-value-success" if best_hits >= 13 else "",
-            caption="acertos, de 15 sorteadas",
-        )
-
-    if coverage["pending_events"] > 0:
-        st.info(
-            f"{coverage['pending_events']} lote(s) a conferir, com "
-            f"{coverage['pending_games']} cartões. Depois do sorteio, abra "
-            "Conferir Resultados."
-        )
-
-    _render_constitutional_status_panel(compact=False)
-
-    render_performance_table(DB_PATH)
-
+    prized_cards = sum(
+        row["count"] for row in hits_distribution if row["hits"] >= PRIZE_HITS
+    )
     if prized_cards:
+        st.caption(
+            f"Desde o início: {prized_cards} cartões premiados de {checked_cards} "
+            f"conferidos. Melhor prêmio: {best_prize(_load_global_best_hits())} "
+            f"acertos. Cartões gerados: {live_counts.get('generated_games', 0)}, em "
+            f"{live_counts.get('generation_events', 0)} lotes."
+        )
         with st.expander("Prêmios por faixa de acertos", expanded=False):
             dist_df = pd.DataFrame(
                 [row for row in hits_distribution if row["hits"] >= PRIZE_HITS]
@@ -7628,7 +7257,8 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
             st.dataframe(dist_df, hide_index=True, use_container_width=True)
             st.caption("Todos os cartões premiados, somando todos os tamanhos.")
 
-    _render_home_quick_access()
+    with st.expander("Como o sistema funciona hoje", expanded=False):
+        _render_constitutional_status_panel(compact=False)
 
 
 def _render_fallback_page(snapshot: dict[str, Any]) -> None:
@@ -7641,7 +7271,11 @@ def _render_fallback_page(snapshot: dict[str, Any]) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="LotoIA Institucional", page_icon="🧭", layout="wide")
+    st.set_page_config(
+        page_title="LotoIA",
+        page_icon=str(ICON_PATH) if ICON_PATH.exists() else "🧭",
+        layout="wide",
+    )
     try:
         enforce_cloud_runtime_policy(DB_PATH)
     except RuntimeError as exc:
