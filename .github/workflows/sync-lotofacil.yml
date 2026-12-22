@@ -3,7 +3,7 @@ name: sync-lotofacil
 # Horarios em UTC: 22h30 (segunda a sabado) e 09h00 (reforco) em Brasilia.
 on:
   schedule:
-    - cron: "30 1 * * 2-7"
+    - cron: "30 1 * * 0,2-6"
     - cron: "0 12 * * *"
   workflow_dispatch:
 
