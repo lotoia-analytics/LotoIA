@@ -45,6 +45,8 @@ def check_sql(sql: str) -> str:
 
 def run_query(database_url: str, sql: str) -> dict:
     sql = check_sql(sql)
+    # Aceita tambem o formato do SQLAlchemy (postgresql+psycopg2://).
+    database_url = re.sub(r"^(postgres(?:ql)?)\+\w+://", r"\1://", database_url)
     with psycopg.connect(database_url, connect_timeout=20) as conn:
         conn.read_only = True
         try:
