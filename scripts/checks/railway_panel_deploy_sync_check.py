@@ -2,7 +2,7 @@
 """Verifica se o painel Railway em produção reflete o build e commit esperados.
 
 Usado pelo workflow `.github/workflows/railway-panel-deploy-gate.yml` após push
-em `main` que altera `dashboard/` ou `railway.toml`.
+em `main` que altera `dashboard/` ou `Procfile`.
 
 Exemplo:
   python scripts/checks/railway_panel_deploy_sync_check.py \\

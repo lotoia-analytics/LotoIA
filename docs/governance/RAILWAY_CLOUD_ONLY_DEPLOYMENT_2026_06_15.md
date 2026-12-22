@@ -20,7 +20,27 @@
 | FastAPI (WhatsApp/backend) | `uvicorn backend.main:app` | 8000 |
 | Landing | `lotoia-landing` (Next.js) | `$PORT` |
 
-**Procfile / railway.toml:** ambos apontam para `institutional_app.py`.
+**Procfile e Settings do Railway:** ambos apontam para `institutional_app.py`.
+
+Configuração do painel em **Settings** (o Railway deixa de ler `railway.toml` em 2027-01-01):
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `python -m streamlit run dashboard/institutional_app.py --server.address 0.0.0.0 --server.port $PORT --server.headless true --browser.gatherUsageStats false` |
+| Healthcheck Path | `/_stcore/health` |
+| Healthcheck Timeout | 300 s |
+| Restart Policy | On Failure, 5 tentativas |
+
+Configuração da landing (Root Directory `lotoia-landing`), também em **Settings**:
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `npm run start` |
+| Healthcheck Path | `/` |
+| Healthcheck Timeout | 300 s |
+| Restart Policy | On Failure, 10 tentativas |
 
 ---
 
@@ -126,7 +146,7 @@ Com Railway ativo e `DATABASE_URL` configurado:
 
 | Entrega | Artefato |
 |---------|----------|
-| Deploy Railway | `railway.toml`, `Procfile` |
+| Deploy Railway | `Procfile`, **Settings** do serviço |
 | Auth ADM | `dashboard/institutional_auth.py` |
 | Fail-closed PG | `src/lotoia/governance/cloud_runtime_policy.py` |
 | Variáveis auditadas | Este documento + `.env.example` |
@@ -178,7 +198,7 @@ LOTOIA_BACKUP_RETENTION_DAYS=14
 Resumo:
 
 1. Criar serviço **separado** `lotoia-postgresql-backup` (não no painel Streamlit)
-2. Config file: `railway.backup.toml`
+2. Configuração em **Settings** (ver guia acima)
 3. Cron: `0 3 * * *` (03:00 UTC)
 4. Volume: `/backups/postgresql`
 5. Variáveis: `DATABASE_URL`, `LOTOIA_BACKUP_OUTPUT_DIR=/backups/postgresql`

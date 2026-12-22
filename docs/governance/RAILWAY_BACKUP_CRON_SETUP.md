@@ -5,7 +5,7 @@
 | Campo | Valor |
 |-------|-------|
 | Script | `scripts/ops/postgresql_cloud_backup.py` |
-| Config cron | `railway.backup.toml` |
+| Config cron | **Settings** do serviço no Railway |
 | Schedule | `0 3 * * *` (03:00 UTC diário) |
 | Retenção | `LOTOIA_BACKUP_RETENTION_DAYS=14` (padrão) |
 | Lei | Lei No 001 — PostgreSQL fonte única |
@@ -26,11 +26,15 @@ O painel Streamlit (`lotoia-production`) roda 24/7. Cron no Railway exige um **s
 2. **+ New** → **GitHub Repo** → mesmo repositório `LotoIA`
 3. Nome sugerido: `lotoia-postgresql-backup`
 
-### 2. Config-as-code
+### 2. Configuração do serviço
 
-1. Serviço `lotoia-postgresql-backup` → **Settings**
-2. **Config File Path:** `railway.backup.toml`
-3. Salvar (Railway redeploya com cron)
+O Railway deixa de ler arquivos `railway*.toml` em 2027-01-01. Defina direto em **Settings**:
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `python scripts/ops/postgresql_cloud_backup.py --json --output-dir /backups/postgresql` |
+| Cron Schedule | `0 3 * * *` |
 
 ### 3. Variáveis de ambiente
 
@@ -39,7 +43,7 @@ O painel Streamlit (`lotoia-production`) roda 24/7. Cron no Railway exige um **s
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (referência ao Postgres do projeto) |
 | `LOTOIA_BACKUP_OUTPUT_DIR` | `/backups/postgresql` |
 | `LOTOIA_BACKUP_RETENTION_DAYS` | `14` |
-| `LOTOIA_POSTGRESQL_CLIENT_MAJOR` | `10` (se Postgres Railway for 10.x; omitir após upgrade) |
+| `LOTOIA_POSTGRESQL_CLIENT_MAJOR` | `18` (igual à versão do Postgres no Railway) |
 | `APP_ENV` | `production` |
 
 ### 4. Volume persistente
@@ -54,7 +58,7 @@ Sem volume, os dumps ficam no disco efêmero e são perdidos entre execuções.
 ### 5. Confirmar cron
 
 1. **Settings** → **Cron Schedule** deve mostrar: `0 3 * * *`
-2. **Start Command** (via `railway.backup.toml`):
+2. **Start Command**:
 
 ```bash
 python scripts/ops/postgresql_cloud_backup.py --json --output-dir /backups/postgresql
@@ -122,7 +126,7 @@ Executar apenas em ambiente de recuperação, com validação institucional pós
 ## Checklist de conclusão
 
 - [ ] Serviço `lotoia-postgresql-backup` criado
-- [ ] `railway.backup.toml` configurado
+- [ ] Start Command e Cron Schedule definidos em **Settings**
 - [ ] `DATABASE_URL` referenciado
 - [ ] Volume `/backups/postgresql` montado
 - [ ] Teste manual retorna `PASS`
