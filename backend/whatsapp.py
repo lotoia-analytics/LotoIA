@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+import os
+import secrets
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
 
@@ -19,6 +21,14 @@ from lotoia.database.database import DEFAULT_DATABASE_PATH
 
 router = APIRouter(tags=["whatsapp"])
 logger = logging.getLogger(__name__)
+
+
+def require_admin_token(x_lotoia_admin_token: str = Header(default="")) -> None:
+    """Libera rotas de clientes só com LOTOIA_ADMIN_TOKEN; sem a variável, ficam fechadas."""
+    expected = str(os.getenv("LOTOIA_ADMIN_TOKEN", "") or "").strip()
+    received = str(x_lotoia_admin_token or "").strip()
+    if not expected or not secrets.compare_digest(received.encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Acesso restrito.")
 
 
 class ActivateClientRequest(BaseModel):
@@ -57,7 +67,7 @@ def whatsapp_webhook(payload: dict[str, Any]) -> JSONResponse:
     return JSONResponse(status_code=200, content=result)
 
 
-@router.get("/client/{phone}/status")
+@router.get("/client/{phone}/status", dependencies=[Depends(require_admin_token)])
 def client_status(phone: str) -> dict[str, Any]:
     status_payload = get_client_status(phone, db_path=DEFAULT_DATABASE_PATH)
     if not status_payload:
@@ -65,7 +75,7 @@ def client_status(phone: str) -> dict[str, Any]:
     return status_payload
 
 
-@router.post("/client/activate")
+@router.post("/client/activate", dependencies=[Depends(require_admin_token)])
 def client_activate(body: ActivateClientRequest) -> dict[str, Any]:
     plan_key = str(body.plan or "").strip().lower()
     if not is_valid_activation_plan(plan_key):

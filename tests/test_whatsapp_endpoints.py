@@ -25,6 +25,11 @@ def _activate_post_trial(isolated_db: Path, *, phone: str = "5511999999999") -> 
         session.commit()
 
 
+@pytest.fixture(autouse=True)
+def _admin_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOTOIA_ADMIN_TOKEN", "test-admin")
+
+
 def _request(method: str, path: str, payload: dict | None = None) -> tuple[int, dict[str, object]]:
     async def run() -> tuple[int, dict[str, object]]:
         messages: list[dict[str, object]] = []
@@ -44,7 +49,7 @@ def _request(method: str, path: str, payload: dict | None = None) -> tuple[int, 
         async def send(message: dict[str, object]) -> None:
             messages.append(message)
 
-        headers = [(b"user-agent", b"pytest")]
+        headers = [(b"user-agent", b"pytest"), (b"x-lotoia-admin-token", b"test-admin")]
         if payload is not None:
             headers.append((b"content-type", b"application/json"))
 
