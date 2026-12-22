@@ -10,14 +10,15 @@ import streamlit as st
 
 from dashboard.institutional_lot_coverage import (
     GENERATOR_NAMES,
+    best_prize,
     cached_lots,
     lot_label,
-    percent,
 )
 from lotoia.operations.lot_cards import LotCards, LotCheck, load_latest_checks
 from lotoia.statistics.lot_report import PRIZE_HITS
 
-CHECKED = "Conferido"
+PRIZED = "Premiado"
+NO_PRIZE = "Sem prêmio"
 WAITING = "A conferir"
 OUTSIDE = "Fora da conferência"
 
@@ -31,11 +32,15 @@ def _cached_checks(_db_path: Any) -> dict[int, LotCheck]:
 PLAIN_CONTEST = {"Concurso": st.column_config.NumberColumn(format="%d")}
 
 
+def prized_count(check: LotCheck) -> int:
+    return sum(value >= PRIZE_HITS for value in check.hits)
+
+
 def lot_situation(
-    lot_id: int, checks: Collection[int], checkable: Collection[int]
+    lot_id: int, checks: dict[int, LotCheck], checkable: Collection[int]
 ) -> str:
     if lot_id in checks:
-        return CHECKED
+        return PRIZED if prized_count(checks[lot_id]) else NO_PRIZE
     return WAITING if lot_id in checkable else OUTSIDE
 
 
@@ -63,8 +68,6 @@ def history_rows(
     rows = []
     for lot in lots:
         check = checks.get(lot.lot_id)
-        hits = check.hits if check else ()
-        prized = sum(value >= PRIZE_HITS for value in hits)
         rows.append(
             {
                 "Lote": lot.lot_id,
@@ -74,28 +77,30 @@ def history_rows(
                 "Gerador": GENERATOR_NAMES[lot.spread],
                 "Situação": lot_situation(lot.lot_id, checks, checkable),
                 "Concurso": check.contest if check else lot.target_contest,
-                "Com 11 ou mais": f"{prized} ({percent(prized, len(hits))})"
-                if hits
+                "Premiados": f"{prized_count(check)} de {len(check.hits)}"
+                if check
                 else "—",
-                "Melhor acerto": max(hits) if hits else None,
-                "Média de acertos": round(sum(hits) / len(hits), 2) if hits else None,
+                "Melhor prêmio": best_prize(max(check.hits, default=0))
+                if check
+                else "—",
             }
         )
     return rows
 
 
 def card_rows(lot: LotCards, check: LotCheck | None) -> list[dict[str, Any]]:
-    """Os cartões do lote e, quando conferidos, os acertos de cada um."""
+    """Todos os cartões antes da conferência; depois dela, só os premiados."""
     hits = check.hits if check and len(check.hits) == len(lot.cards) else None
     rows = []
     for index, card in enumerate(lot.cards):
+        if hits and hits[index] < PRIZE_HITS:
+            continue
         row: dict[str, Any] = {
             "Cartão": index + 1,
             "Dezenas": " ".join(f"{number:02d}" for number in card),
         }
         if hits:
             row["Acertos"] = hits[index]
-            row["Premiado"] = "Sim" if hits[index] >= PRIZE_HITS else "Não"
         rows.append(row)
     return rows
 
@@ -112,11 +117,20 @@ def _render_lot_cards(
             key=f"{key}_lot",
         )
     ]
-    cards = pd.DataFrame(card_rows(lot, checks.get(lot.lot_id)))
-    st.dataframe(cards, hide_index=True, use_container_width=True)
+    check = checks.get(lot.lot_id)
+    if check:
+        st.caption(
+            f"{prized_count(check)} premiado(s) de {len(lot.cards)} cartões, no "
+            f"concurso {check.contest}."
+        )
+    rows = card_rows(lot, check)
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    else:
+        st.info("Nenhum cartão premiado neste lote.")
     st.download_button(
-        "Baixar os cartões (CSV)",
-        cards.to_csv(index=False, sep=";").encode("utf-8-sig"),
+        "Baixar todos os cartões do lote (CSV)",
+        pd.DataFrame(card_rows(lot, None)).to_csv(index=False, sep=";").encode("utf-8-sig"),
         file_name=f"lote_{lot.lot_id}.csv",
         mime="text/csv",
         key=f"{key}_download",
@@ -132,11 +146,14 @@ def render_history_page(db_path: Any, checkable: Collection[int]) -> None:
         return
     columns = st.columns(4)
     columns[0].metric("Lotes", len(lots))
-    columns[1].metric("Cartões", sum(len(lot.cards) for lot in lots))
-    columns[2].metric("Lotes conferidos", sum(lot.lot_id in checks for lot in lots))
+    prized_lots = sum(prized_count(check) > 0 for check in checks.values())
+    columns[1].metric("Lotes com prêmio", f"{prized_lots} de {len(checks)}")
+    columns[2].metric(
+        "Cartões premiados", sum(prized_count(check) for check in checks.values())
+    )
     columns[3].metric(
-        "Melhor acerto",
-        max((max(c.hits, default=0) for c in checks.values()), default=0) or "—",
+        "Melhor prêmio",
+        best_prize(max((max(c.hits, default=0) for c in checks.values()), default=0)),
     )
 
     filters = st.columns(3)
@@ -149,7 +166,7 @@ def render_history_page(db_path: Any, checkable: Collection[int]) -> None:
         "Gerador", list(GENERATOR_NAMES.values()), placeholder="Todos"
     )
     situations = filters[2].multiselect(
-        "Situação", [CHECKED, WAITING, OUTSIDE], placeholder="Todas"
+        "Situação", [PRIZED, NO_PRIZE, WAITING, OUTSIDE], placeholder="Todas"
     )
     chosen = [
         lot

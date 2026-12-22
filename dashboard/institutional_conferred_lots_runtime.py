@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from lotoia.database.database import GenerationEvent, get_session
+from lotoia.statistics.lot_report import PRIZE_HITS
 
 MISSION_ID = "M-OPS-066"
 CONFERENCE_STATUS_CHECKED = "checked"
@@ -156,15 +157,26 @@ def filter_unconferred_groups(groups: Sequence[Mapping[str, Any]]) -> list[dict[
     ]
 
 
+def conferred_lot_prizes(lot: Mapping[str, Any]) -> dict[int, int]:
+    """Quantos cartões do lote fizeram cada faixa premiada (11 a 15)."""
+    reconciliation = dict(lot.get("reconciliation") or {})
+    distribution = (
+        reconciliation.get("hit_distribution") or lot.get("hit_distribution") or {}
+    )
+    return {
+        int(hits): int(count)
+        for hits, count in dict(distribution).items()
+        if int(hits) >= PRIZE_HITS and int(count) > 0
+    }
+
+
 def format_conferred_lot_label(lot: Mapping[str, Any]) -> str:
     ge_id = int(lot.get("generation_event_id", 0) or 0)
     games = int(lot.get("total_games", 0) or 0)
     contest = int(lot.get("checked_against_contest", 0) or 0)
-    best_hits = int(lot.get("best_hits", 0) or 0)
-    return (
-        f"Lote {ge_id}: {games} cartões, concurso {contest}, "
-        f"melhor {best_hits} acertos"
-    )
+    prized = sum(conferred_lot_prizes(lot).values())
+    result = f"{prized} de {games} cartões premiados" if prized else "sem prêmio"
+    return f"Lote {ge_id}: concurso {contest}, {result}"
 
 
 def conferred_lots_runtime_trace() -> dict[str, Any]:

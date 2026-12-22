@@ -24,7 +24,6 @@ class GenerationPerformance:
     cards: int
     prized_cards: int
     best_hits: int
-    mean_hits: float
 
 
 def load_generation_performance(
@@ -42,7 +41,6 @@ def load_generation_performance(
                 func.count(ReconciliationGame.id),
                 func.sum(case((ReconciliationGame.hits >= PRIZE_HITS, 1), else_=0)),
                 func.max(ReconciliationGame.hits),
-                func.avg(ReconciliationGame.hits),
             )
             .join(
                 GenerationEvent,
@@ -60,7 +58,6 @@ def load_generation_performance(
             cards=int(row[3]),
             prized_cards=int(row[4] or 0),
             best_hits=int(row[5] or 0),
-            mean_hits=float(row[6] or 0),
         )
         for row in rows
     ]

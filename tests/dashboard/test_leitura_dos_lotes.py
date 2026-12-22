@@ -11,8 +11,9 @@ import pytest
 
 from dashboard.institutional_lot_coverage import performance_rows
 from dashboard.institutional_lot_history import (
-    CHECKED,
+    NO_PRIZE,
     OUTSIDE,
+    PRIZED,
     WAITING,
     card_rows,
     early_check_warning,
@@ -27,10 +28,14 @@ from lotoia.database.database import (
     get_session,
 )
 from lotoia.models.draw import Draw
-from lotoia.operations.lot_cards import LotCards, load_latest_checks, load_lot_cards
+from lotoia.operations.lot_cards import (
+    LotCards,
+    LotCheck,
+    load_latest_checks,
+    load_lot_cards,
+)
 from lotoia.statistics.lot_report import (
     build_lot_report,
-    chance_mean_hits,
     chance_prize_share,
 )
 from lotoia.statistics.official_pattern_memory import (
@@ -134,8 +139,6 @@ def test_chance_values_match_the_official_odds() -> None:
     assert chance_prize_share(15) == pytest.approx(
         1 / 11.4 + 1 / 59.7 + 1 / 691.8 + 1 / 21_791.7 + 1 / 3_268_760, rel=0.01
     )
-    assert chance_mean_hits(15) == 9
-    assert chance_mean_hits(20) == 12
 
 
 def test_lot_report_counts_patterns_overlap_and_numbers(
@@ -185,9 +188,10 @@ def test_performance_separates_the_generators(database) -> None:
     path, _ = database
     rows = {row["Gerador"]: row for row in performance_rows(path)}
 
-    assert rows["Anterior"]["Melhor acerto"] == 12
-    assert rows["Atual (espalhado)"]["Melhor acerto"] == 11
-    assert rows["Atual (espalhado)"]["Cartões com 11 ou mais"] == "50,0%"
+    assert rows["Anterior"]["Melhor prêmio"] == "12"
+    assert rows["Atual (espalhado)"]["Melhor prêmio"] == "11"
+    assert rows["Atual (espalhado)"]["Taxa de prêmio"] == "50,0%"
+    assert rows["Atual (espalhado)"]["Premiados"] == "1 de 2"
     assert rows["Atual (espalhado)"]["Lotes"] == 1
 
 
@@ -198,23 +202,33 @@ def test_history_shows_every_lot_and_its_situation(database) -> None:
     rows = {r["Lote"]: r for r in history_rows(lots, checks, {ids["aberto"]})}
 
     assert [lot.lot_id for lot in lots] == sorted(ids.values(), reverse=True)
-    assert rows[ids["antigo"]]["Situação"] == CHECKED
-    assert rows[ids["antigo"]]["Com 11 ou mais"] == "1 (50,0%)"
+    assert rows[ids["antigo"]]["Situação"] == PRIZED
+    assert rows[ids["antigo"]]["Premiados"] == "1 de 2"
     assert rows[ids["aberto"]]["Situação"] == WAITING
     assert rows[ids["aberto"]]["Concurso"] == 101
     closed = {r["Lote"]: r for r in history_rows(lots, checks, set())}
     assert closed[ids["aberto"]]["Situação"] == OUTSIDE
 
 
-def test_each_card_shows_its_own_hits(database) -> None:
+def test_checked_lot_shows_only_the_prized_cards(database) -> None:
     path, ids = database
     lot = load_lot_cards(path, lot_ids=[ids["novo"]])[0]
 
     rows = card_rows(lot, load_latest_checks(path)[ids["novo"]])
 
-    assert [row["Acertos"] for row in rows] == [9, 11]
-    assert rows[1]["Dezenas"].startswith("01 02 03")
-    assert [row["Premiado"] for row in rows] == ["Não", "Sim"]
+    assert [(row["Cartão"], row["Acertos"]) for row in rows] == [(2, 11)]
+    assert rows[0]["Dezenas"].startswith("01 02 03")
+
+
+def test_lot_without_prize_stays_in_the_history_and_lists_no_card() -> None:
+    cards = tuple(islice(combinations(range(1, 26), 15), 2))
+    lot = LotCards(1, datetime.now(UTC), 101, True, cards)
+    check = LotCheck(1, 101, datetime.now(UTC), (10, 9))
+    [row] = history_rows([lot], {1: check}, set())
+    assert row["Situação"] == NO_PRIZE
+    assert row["Premiados"] == "0 de 2"
+    assert row["Melhor prêmio"] == "—"
+    assert card_rows(lot, check) == []
 
 
 def test_waiting_cards_have_no_hits() -> None:
