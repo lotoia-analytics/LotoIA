@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "dashboard/**"
-      - "railway.toml"
       - "Procfile"
 
 permissions:
