@@ -9,7 +9,7 @@ from typing import Any, Callable, Mapping, Sequence
 from lotoia.database.database import DEFAULT_DATABASE_PATH, ScientificInstitutionalMemory, create_database, get_session
 from lotoia.governance.institutional_agent_routing_matrix import enrich_hierarchy_bundle
 from lotoia.ml.ml_operational_verdict import evaluate_ml_operational_verdict
-from lotoia.ml.overlap_format_thresholds import (
+from lotoia.statistics.overlap_format_thresholds import (
     DIVERSITY_LOW_THRESHOLD,
     LEVEL_CRITICO,
     LEVEL_RUIM,

@@ -3,18 +3,10 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
 from dashboard.institutional_build import BUILD_MARKER
-from dashboard.institutional_ml_hierarchy_block import (
-    CENTRAL_ML_PRE_GP_BLOCK_MESSAGE,
-    SESSION_HIERARCHY_BLOCK_KEY,
-    build_central_ml_pre_gp_block_notice,
-    build_hierarchy_blocked_generation_result,
-    render_ml_hierarchy_block_panel,
-)
 from lotoia.ml.ml_operational_hierarchy import (
     QUALITY_TIER_REPROVADO,
     MlOperationalHierarchyBlockedError,
@@ -63,28 +55,6 @@ def test_ml_operational_hierarchy_blocked_error_message_prefix() -> None:
 
 def test_common_runtime_error_not_masked() -> None:
     assert is_ml_operational_hierarchy_block_error(RuntimeError("[LEI15_CORE_002] falha")) is False
-
-
-def test_build_hierarchy_blocked_generation_result_fields() -> None:
-    bundle = _sample_hierarchy_bundle()
-    exc = MlOperationalHierarchyBlockedError.from_bundle(bundle)
-    result = build_hierarchy_blocked_generation_result(
-        hierarchy_bundle=bundle,
-        exception_message=str(exc),
-        requested_count=5,
-        seed=42,
-        analysis_batch_label="STRUCT_LEI15_CORE_CANDIDATE_002_15D_001",
-        ml_enabled=True,
-    )
-    block = dict(result.get("hierarchy_block") or {})
-    assert result["hierarchy_blocked"] is True
-    assert result["games"] == []
-    assert block["status"] == "GP BLOQUEADO PELA HIERARQUIA ML"
-    assert block["responsible_agent"] == "agent_estatistico"
-    assert block["supporting_agents"] == ["agent_ml"]
-    assert block["failed_stage"] == STAGE_DIVERSITY
-    assert block["corrective_action_applied"]
-    assert result["persistence_block_reason"] == CENTRAL_ML_PRE_GP_BLOCK_MESSAGE
 
 
 def test_build_ml_hierarchy_block_operational_payload_trace() -> None:
@@ -152,31 +122,6 @@ def test_run_clean_law15_generation_returns_controlled_block(monkeypatch: pytest
     assert result["hierarchy_block"]["responsible_agent"] == "agent_estatistico"
 
 
-def test_render_ml_hierarchy_block_panel_does_not_raise(monkeypatch: pytest.MonkeyPatch) -> None:
-    import streamlit as st
-
-    calls: list[str] = []
-    monkeypatch.setattr(st, "markdown", lambda *args, **kwargs: calls.append("markdown"))
-    monkeypatch.setattr(st, "error", lambda *args, **kwargs: calls.append("error"))
-    monkeypatch.setattr(st, "warning", lambda *args, **kwargs: calls.append("warning"))
-    monkeypatch.setattr(st, "info", lambda *args, **kwargs: calls.append("info"))
-    monkeypatch.setattr(st, "columns", lambda n: [MagicMock() for _ in range(n)])
-    monkeypatch.setattr(st, "expander", lambda *args, **kwargs: MagicMock(__enter__=lambda s: s, __exit__=lambda *a: None))
-    monkeypatch.setattr(st, "json", lambda *args, **kwargs: None)
-    monkeypatch.setattr(st, "caption", lambda *args, **kwargs: None)
-
-    result = build_hierarchy_blocked_generation_result(
-        hierarchy_bundle=_sample_hierarchy_bundle(),
-        exception_message="[M-ML-073] bloqueio",
-        requested_count=5,
-        seed=1,
-        analysis_batch_label="STRUCT_LEI15_CORE_CANDIDATE_002_15D_001",
-        ml_enabled=True,
-    )
-    render_ml_hierarchy_block_panel(result)
-    assert "error" in calls
-
-
 def test_common_runtime_error_still_propagates_from_invoke(monkeypatch: pytest.MonkeyPatch) -> None:
     import dashboard.institutional_app as institutional_app
 
@@ -196,14 +141,6 @@ def test_common_runtime_error_still_propagates_from_invoke(monkeypatch: pytest.M
 
     with pytest.raises(RuntimeError, match="LEI15_CORE_002"):
         institutional_app._invoke_sovereign_adm_generate_best_games(requested_count=5)
-
-
-def test_central_ml_pre_gp_block_notice() -> None:
-    block = build_ml_hierarchy_block_operational_payload(_sample_hierarchy_bundle())
-    notice = build_central_ml_pre_gp_block_notice({"pre_gp_hierarchy_block": block})
-    assert notice.get("available") is True
-    assert notice.get("message") == CENTRAL_ML_PRE_GP_BLOCK_MESSAGE
-    assert notice.get("responsible_agent") == "agent_estatistico"
 
 
 def test_build_gp_quality_operational_payload_delivered() -> None:
@@ -233,7 +170,3 @@ def test_build_gp_quality_operational_payload_delivered() -> None:
 
 def test_build_marker_v69() -> None:
     assert BUILD_MARKER == "institutional-adm-runtime-v83"
-
-
-def test_session_snapshot_key_constant() -> None:
-    assert SESSION_HIERARCHY_BLOCK_KEY == "adm_ml_hierarchy_block_snapshot"

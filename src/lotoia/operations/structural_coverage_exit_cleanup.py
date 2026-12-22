@@ -1,4 +1,8 @@
-"""Limpeza operacional ao sair da Cobertura Estrutural (M-OPS-080)."""
+"""Limpeza da fila operacional, só pelo botão da Cobertura Estrutural (M-OPS-080).
+
+A limpeza automática ao sair da página foi retirada (ADR 053): ela apagava lotes
+gerados e ainda não conferidos.
+"""
 
 from __future__ import annotations
 
@@ -176,23 +180,6 @@ def list_active_core_002_generation_event_ids(
     return active_ids
 
 
-def all_active_generations_review_completed(
-    db_path: Any,
-    generation_event_ids: Sequence[int],
-) -> bool:
-    target_ids = [int(value) for value in generation_event_ids if int(value or 0) > 0]
-    if not target_ids:
-        return False
-    with get_session(db_path) as session:
-        events = session.query(GenerationEvent).filter(GenerationEvent.id.in_(target_ids)).all()
-        if len(events) != len(target_ids):
-            return False
-        return all(
-            is_structural_coverage_review_completed(dict(getattr(event, "context_json", {}) or {}))
-            for event in events
-        )
-
-
 def resolve_post_coverage_deletion_targets(
     db_path: Any,
     generation_event_ids: Sequence[int],
@@ -333,39 +320,6 @@ def delete_reviewed_operational_generations(
         "deleted_generation_event_ids": eligible_ids,
         "deleted_counts": deleted_counts,
         "verdict": "M-OPS-080 LIMPEZA PÓS-COBERTURA EXECUTADA",
-    }
-
-
-def execute_structural_coverage_exit_cleanup(
-    db_path: Any,
-    *,
-    active_generation_event_ids: Sequence[int] | None = None,
-) -> dict[str, Any]:
-    """Apaga gerações ativas CORE_002 já auditadas ao sair da Cobertura Estrutural."""
-    target_ids = list(active_generation_event_ids or [])
-    if not target_ids:
-        target_ids = list_active_core_002_generation_event_ids(db_path)
-    if not target_ids:
-        return {
-            "mission_id": MISSION_ID,
-            "executed": False,
-            "reason": "no_active_generations",
-            "deleted_generation_event_ids": [],
-        }
-    if not all_active_generations_review_completed(db_path, target_ids):
-        return {
-            "mission_id": MISSION_ID,
-            "executed": False,
-            "reason": "pending_structural_coverage_review",
-            "active_generation_event_ids": target_ids,
-            "deleted_generation_event_ids": [],
-        }
-    result = delete_reviewed_operational_generations(db_path, target_ids)
-    return {
-        "mission_id": MISSION_ID,
-        "executed": bool(result.get("deleted_generation_event_ids")),
-        "active_generation_event_ids": target_ids,
-        **result,
     }
 
 

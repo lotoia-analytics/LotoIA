@@ -9,7 +9,7 @@ from dashboard.app import (
     _games_dataframe,
     _score_correlation_chart,
 )
-from dashboard.institutional_app import OFFICIAL_15_GROUPS_REGISTRY, OFFICIAL_15_QUANTITY_TO_GROUP, _official_15_group_games_for_quantity
+from dashboard.institutional_app import OFFICIAL_15_GROUPS_REGISTRY
 from dashboard import institutional_app as ia
 
 
@@ -85,88 +85,6 @@ def test_official_group_registry_has_expected_sizes() -> None:
         "G20": 20,
         "G10": 10,
     }
-
-
-def test_official_quantity_maps_to_group_and_package_size() -> None:
-    for quantity, expected_group in ((10, "G10"), (20, "G20"), (30, "G30"), (50, "G50")):
-        assert OFFICIAL_15_QUANTITY_TO_GROUP[quantity] == expected_group
-        assert len(_official_15_group_games_for_quantity(quantity)) == quantity
-
-
-def test_clean_runtime_strategy_display_is_archived_and_direct() -> None:
-    strategy = ia._generation_strategy_display(15)
-
-    assert strategy["generation_mode"] == "CLEAN_DIRECT_15_LAW_RUNTIME"
-    assert strategy["policy_mode"] == "CLEAN_DIRECT_15_LAW_RUNTIME"
-    assert strategy["legacy_generation_flow"] == "ARCHIVED"
-    assert strategy["scientific_status"] == "CLEAN_DIRECT_15_LAW_RUNTIME"
-    assert "Runtime Limpo ADM 15" in strategy["strategy_label"]
-
-
-@pytest.mark.parametrize("requested_count", [10, 20, 30, 50])
-def test_clean_runtime_direct_generation_legacy_blocked(requested_count: int) -> None:
-    with pytest.raises(RuntimeError, match="BLK-LEGACY-GEN-001"):
-        ia._generate_direct_15_games(
-            total_games=requested_count,
-            seed=123,
-            history_frequency={},
-            latest_numbers=set(),
-            batch_number_usage={},
-            batch_profile_usage={},
-            batch_total_games=requested_count,
-            core_numbers=[],
-            discouraged_numbers=[],
-            max_frequency_ratio=1.0,
-            min_frequency_ratio=0.0,
-            preferred_profile_ratios={},
-            odd_min=5,
-            odd_max=10,
-            even_min=5,
-            even_max=10,
-            sequence_max=15,
-            coverage_min=0.0,
-            entropy_min=0.0,
-            repeat_min=0,
-            repeat_max=15,
-            preferred_parity_pairs=[],
-            allowed_parity_pairs=[],
-        )
-
-
-def test_clean_runtime_reports_legacy_direct_path_blocked() -> None:
-    with pytest.raises(RuntimeError, match="_generate_direct_15_games"):
-        ia._generate_direct_15_games(
-            total_games=10,
-            seed=123,
-            history_frequency={},
-            latest_numbers=set(),
-            batch_number_usage={},
-            batch_profile_usage={},
-            batch_total_games=10,
-            core_numbers=[],
-            discouraged_numbers=[],
-            max_frequency_ratio=1.0,
-            min_frequency_ratio=0.0,
-            preferred_profile_ratios={},
-            odd_min=5,
-            odd_max=10,
-            even_min=5,
-            even_max=10,
-            sequence_max=15,
-            coverage_min=0.0,
-            entropy_min=0.0,
-            repeat_min=0,
-            repeat_max=15,
-            preferred_parity_pairs=[],
-            allowed_parity_pairs=[],
-        )
-
-
-def test_clean_runtime_strategy_avoids_legacy_group_materialization() -> None:
-    strategy = ia._generation_strategy_display(15)
-
-    assert strategy["generation_mode"] != "OFFICIAL_GROUP_MATERIALIZATION"
-    assert strategy["policy_mode"] != "OFFICIAL_GROUP_MATERIALIZATION"
 
 
 def test_clean_law15_generation_payload_is_isolated(

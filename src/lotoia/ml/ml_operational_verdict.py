@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-from lotoia.ml.overlap_format_thresholds import (
+from lotoia.statistics.overlap_format_thresholds import (
     LEVEL_ATENCAO,
     LEVEL_CRITICO,
     LEVEL_RUIM,

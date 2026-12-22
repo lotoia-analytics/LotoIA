@@ -160,9 +160,11 @@ def format_conferred_lot_label(lot: Mapping[str, Any]) -> str:
     ge_id = int(lot.get("generation_event_id", 0) or 0)
     games = int(lot.get("total_games", 0) or 0)
     contest = int(lot.get("checked_against_contest", 0) or 0)
-    checked_at = str(lot.get("checked_at") or "")[:10]
     best_hits = int(lot.get("best_hits", 0) or 0)
-    return f"GE {ge_id} — {games} jogos — conferido × {contest} — best {best_hits} — {checked_at}"
+    return (
+        f"Lote {ge_id}: {games} cartões, concurso {contest}, "
+        f"melhor {best_hits} acertos"
+    )
 
 
 def conferred_lots_runtime_trace() -> dict[str, Any]:

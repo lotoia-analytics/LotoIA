@@ -24,7 +24,7 @@ from lotoia.ml.structural_policy_15d import (
     validate_game_structural_policy_15d,
 )
 from lotoia.governance.lei15_core_002_sovereign import core_002_batch_label_game_size
-from lotoia.ml.overlap_format_thresholds import MAX_FORMAT_SIZE, MIN_FORMAT_SIZE
+from lotoia.statistics.overlap_format_thresholds import MAX_FORMAT_SIZE, MIN_FORMAT_SIZE
 from lotoia.statistics.card_structure import (
     compute_gp_redundancy,
     compute_missing_dezenas,

@@ -36,9 +36,7 @@ def test_format_operational_battery_label() -> None:
             "created_at": "2026-06-21",
         }
     )
-    assert "Bateria BAT-001" in label
-    assert "2 gerações" in label
-    assert "20 jogos" in label
+    assert label == "Lote 10, 11: 20 cartões, 21/06/2026"
 
 
 def test_merge_battery_conference_results_consolidates_all_generations() -> None:

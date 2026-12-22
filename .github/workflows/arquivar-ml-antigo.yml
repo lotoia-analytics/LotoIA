@@ -1,0 +1,45 @@
+name: arquivar-ml-antigo
+
+# Copia e esvazia o historico do ML antigo (docs/ops/ARQUIVAR_ML_ANTIGO.md). O registro mostra so contagens.
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "simular apenas conta; aplicar copia, confere e esvazia"
+        required: true
+        default: simular
+        type: choice
+        options: [simular, aplicar]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arquivar-ml-antigo
+
+jobs:
+  arquivar:
+    # Somente o dono do repositorio, e somente com o codigo revisado da main.
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --quiet "psycopg[binary]==3.2.4"
+
+      - name: Archive old ML history
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MODO: ${{ inputs.modo }}
+        run: python scripts/ops/arquivar_ml_antigo.py "$MODO"

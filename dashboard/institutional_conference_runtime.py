@@ -24,12 +24,10 @@ SESSION_CONFERENCE_SELECTED_BATTERY = "conference_selected_battery_id"
 SESSION_CONFERENCE_PAGE = "conference_lots_page_index"
 SESSION_CONFERENCE_RUN_REQUESTED = "conference_run_requested"
 NO_LOT_SELECTED_WARNING = (
-    "Nenhuma bateria conferível selecionada. Escolha uma bateria na lista e clique em "
-    "**Conferir bateria selecionada**."
+    "Escolha um lote na lista e clique em **Conferir lote selecionado**."
 )
 INVALID_LOT_WARNING = (
-    "battery_id inválido para conferência. Selecione uma bateria conferível "
-    "oficializada no PostgreSQL."
+    "Este lote não pode ser conferido. Escolha outro na lista."
 )
 
 

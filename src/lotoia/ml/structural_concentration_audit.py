@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, Mapping, Sequence
 
-from lotoia.ml.overlap_format_thresholds import classify_similarity_for_format
+from lotoia.statistics.overlap_format_thresholds import classify_similarity_for_format
 from lotoia.statistics.card_structure import (
     compare_structure_profiles,
     compute_band_counts,

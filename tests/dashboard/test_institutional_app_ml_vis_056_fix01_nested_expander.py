@@ -4,9 +4,6 @@ import ast
 import inspect
 
 import dashboard.institutional_app as institutional_app
-import dashboard.institutional_ml_calibration_cockpit as cockpit
-
-
 def _nested_expander_functions(source: str) -> list[str]:
     tree = ast.parse(source)
     offenders: list[str] = []
@@ -42,25 +39,6 @@ def _nested_expander_functions(source: str) -> list[str]:
 
     Visitor().visit(tree)
     return sorted(set(offenders))
-
-
-def test_central_ml_page_has_no_nested_expanders() -> None:
-    sources = [
-        inspect.getsource(institutional_app._render_central_ml_diagnostics_page),
-        inspect.getsource(institutional_app._render_central_ml_observational_alerts),
-        inspect.getsource(institutional_app._render_central_ml_observational_history),
-    ]
-    sources.append(inspect.getsource(cockpit._render_technical_expanders))
-    for source in sources:
-        assert _nested_expander_functions(source) == []
-
-
-def test_central_ml_page_uses_sibling_expanders() -> None:
-    source = inspect.getsource(institutional_app._render_central_ml_diagnostics_page)
-    assert "Detalhes técnicos adicionais" in source
-    assert "Histórico de decisões ADM (observacional)" in source
-    assert "_render_central_ml_observational_history" in source
-    assert "_render_central_ml_observational_expander" not in source
 
 
 def test_central_ml_page_still_uses_cockpit() -> None:

@@ -242,7 +242,6 @@ def test_run_institutional_conference_aborts_on_15d_guard(monkeypatch: pytest.Mo
     )
     monkeypatch.setattr(admin_app, "_compare_games_against_contest", lambda **_: blocked_comparison)
     monkeypatch.setattr(admin_app, "build_post_reconciliation_scientific_memory", lambda **_kwargs: {"memory_id": 1})
-    monkeypatch.setattr(admin_app, "_persist_scientific_reconciliation_memory", lambda _payload: None)
 
     class _SessionState(dict):
         pass

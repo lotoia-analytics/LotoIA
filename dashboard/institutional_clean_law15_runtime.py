@@ -7,18 +7,13 @@ from typing import Any, Callable
 import pandas as pd
 import streamlit as st
 
-from dashboard.institutional_lei15a_governance import (
-    LEI15A_FORMAL_STATUS,
-    LEI15A_MANDATORY_QUOTE,
-)
 from lotoia.governance.lei15_core_002_sovereign import (
-    BATCH_LABEL,
     resolve_core_002_batch_label,
 )
 
 MISSION_ID = "M-VIS-047"
 
-GENERATOR_PAGE_TITLE = "Gerador ADM CORE_002"
+GENERATOR_PAGE_TITLE = "Gerar jogos"
 
 MIN_REQUESTED_GAMES = 1
 MAX_REQUESTED_GAMES = 100
@@ -26,10 +21,7 @@ MAX_REQUESTED_GAMES = 100
 MULTIDEZENA_FORMAT_OPTIONS: tuple[int, ...] = tuple(range(15, 24))
 PERSISTENCE_SUPPORTED_FORMATS: frozenset[int] = frozenset(range(15, 24))
 
-STRATEGY_ML_ACTIVE = "CORE_002 + ML supervisionado"
-STRATEGY_ML_INACTIVE = "CORE_002 soberano direto"
-
-MULTIDEZENA_PERSISTENCE_INFO = "Formato {format}D — persistência CORE_002 multidezena subordinada ao núcleo 15D (PostgreSQL)."
+MULTIDEZENA_PERSISTENCE_INFO = "Cartões de {format} dezenas, gravados no histórico."
 
 PROHIBITED_MAIN_PHRASES: tuple[str, ...] = (
     "Geração soberana controlada. Não constitui promessa de acerto.",
@@ -48,7 +40,6 @@ PROHIBITED_MAIN_PHRASES: tuple[str, ...] = (
 
 REQUIRED_MAIN_PHRASES: tuple[str, ...] = (
     GENERATOR_PAGE_TITLE,
-    STRATEGY_ML_ACTIVE,
     "Gerar lote",
     "Quantidade de jogos",
     "Quantidade de dezenas",
@@ -56,7 +47,7 @@ REQUIRED_MAIN_PHRASES: tuple[str, ...] = (
 
 
 def multidezena_format_label(card_format: int) -> str:
-    return f"{int(card_format)} dezenas — CORE_002"
+    return f"{int(card_format)} dezenas"
 
 
 def is_multidezena_persistence_supported(card_format: int) -> bool:
@@ -85,28 +76,25 @@ def validate_requested_games_count(
 
 
 def games_column_labels(card_format: int) -> dict[str, str]:
-    suffix = f" ({int(card_format)}D)" if int(card_format) != 15 else " (15D)"
     return {
-        "jogo": "Jogo",
-        "núcleo_core_002": "Núcleo CORE_002",
-        "cartão_final": f"Cartão final{suffix}",
+        "jogo": "Cartão",
+        "cartão_final": f"Dezenas ({int(card_format)} por cartão)",
     }
 
 
-def render_compact_status_chips(*, ml_active: bool, generation_active: bool) -> None:
+def render_compact_status_chips(*, generation_active: bool) -> None:
     chips = [
-        "CORE_002 soberano" if generation_active else "CORE_002 bloqueado",
-        "ML analítico" if not ml_active else "ML supervisionado",
+        "Geração ligada" if generation_active else "Geração bloqueada",
+        "Padrões oficiais",
     ]
     st.markdown(
         " · ".join(f"`{chip}`" for chip in chips),
-        help="Status operacional compacto — detalhes em expansores.",
+        help="Os detalhes estão nos quadros abaixo.",
     )
 
 
 def render_generation_operation_block(
     *,
-    ml_active: bool,
     latest_contest_number: int | None = None,
 ) -> tuple[int, int, int | None]:
     """Bloco principal limpo — quantidade, dezenas, concurso alvo, estratégia, botão.
@@ -156,7 +144,7 @@ def render_generation_operation_block(
             options=target_options,
             key="clean_law15_target_contest_select",
             help=(
-                "Automático: gera para o próximo concurso (latest+1). "
+                "Automático: gera para o próximo concurso. "
                 "Ou escolha um concurso específico (passado ou futuro) para gerar e conferir imediatamente."
             ),
         )
@@ -164,10 +152,6 @@ def render_generation_operation_block(
             user_target_contest = None
         else:
             user_target_contest = int(target_choice.replace("Concurso ", ""))
-        st.metric(
-            "Estratégia ativa",
-            STRATEGY_ML_ACTIVE if ml_active else STRATEGY_ML_INACTIVE,
-        )
 
     st.session_state["clean_law15_requested_count"] = int(
         requested_count or MIN_REQUESTED_GAMES
@@ -185,44 +169,10 @@ def render_generation_operation_block(
     )
 
 
-def render_agent_operador_ml_summary(result: dict[str, Any]) -> None:
-    """Resumo discreto do agent_operador_ml após geração GP (M-AGENT-002)."""
-    from lotoia.ml.agent_operador_ml_executor import build_agent_operador_ml_ui_summary
-
-    summary = build_agent_operador_ml_ui_summary(
-        dict(result.get("agent_operador_ml") or {})
-    )
-    if not summary.get("visible"):
-        return
-
-    st.markdown("#### Agent Operador ML")
-    cols = st.columns(5)
-    cols[0].metric("Status entrega", str(summary.get("status") or "-"))
-    cols[1].metric("Solicitados", int(summary.get("requested", 0) or 0))
-    cols[2].metric("Entregues", int(summary.get("delivered", 0) or 0))
-    cols[3].metric("Ação corretiva", str(summary.get("primary_action") or "-")[:18])
-    cols[4].metric("trace_id", str(summary.get("trace_id") or "-")[-12:])
-    st.caption(str(summary.get("improvement") or ""))
-    with st.expander("Detalhes técnicos — agent_operador_ml", expanded=False):
-        trace = dict(summary.get("trace") or {})
-        st.json(
-            {
-                "gp_delivery_status": trace.get("gp_delivery_status"),
-                "agent_attempts_count": trace.get("agent_attempts_count"),
-                "agent_actions_applied": trace.get("agent_actions_applied"),
-                "agent_before_metrics": trace.get("agent_before_metrics"),
-                "agent_after_metrics": trace.get("agent_after_metrics"),
-                "agent_improvement_summary": trace.get("agent_improvement_summary"),
-                "gp_failure_evidence": trace.get("gp_failure_evidence"),
-            }
-        )
-
-
 def render_generation_result_summary(result: dict[str, Any]) -> None:
     games = list(result.get("games") or [])
     display_games = list(result.get("display_games") or games)
     persisted_id = result.get("generation_event_id")
-    batch_label = str(result.get("analysis_batch_label") or BATCH_LABEL)
     requested = int(result.get("requested_count", 0) or 0)
     # M-VIS-047-FIX: Se temos um ID de persistência, a contagem de persistidos deve ser o total de jogos gerados
     persisted_count = int(
@@ -233,31 +183,21 @@ def render_generation_result_summary(result: dict[str, Any]) -> None:
     card_format = int(result.get("selected_card_format", 15) or 15)
     persistence_status = str(result.get("persistence_status_label") or "-")
     if result.get("persistence_blocked"):
-        persistence_status = "Bloqueado"
+        persistence_status = "Não gravado"
     elif persisted_id:
-        persistence_status = "Persistido"
+        persistence_status = "Gravado"
 
     st.markdown("#### Resultado")
-    cols = st.columns(6)
-    operational_label = str(result.get("operational_generation_label") or "-")
-    cols[0].metric("Geração operacional", operational_label)
-    cols[1].metric("generation_event_id", str(persisted_id or "-"))
-    cols[2].metric(
-        "batch_label", batch_label[-22:] + "…" if len(batch_label) > 22 else batch_label
-    )
-    cols[3].metric("Solicitados", requested)
-    cols[4].metric("Persistidos", persisted_count)
-    cols[5].metric("Gerados", len(display_games))
+    cols = st.columns(4)
+    cols[0].metric("Lote", str(persisted_id or "-"))
+    cols[1].metric("Cartões pedidos", requested)
+    cols[3].metric("Cartões gravados", persisted_count)
+    cols[2].metric("Cartões gerados", len(display_games))
     st.caption(
-        f"formato={card_format}D | persistência={persistence_status} | "
-        f"ml_enabled={bool(result.get('ml_enabled', False))}"
+        f"Cartões de {card_format} dezenas. Situação: {persistence_status.lower()}."
     )
     if result.get("persistence_block_reason"):
         st.warning(str(result.get("persistence_block_reason")))
-    elif int(card_format) > 15 and persisted_id:
-        st.caption(
-            f"Multidezena {card_format}D persistida — subordinada ao CORE_002, não Lei 15A."
-        )
 
 
 def render_generation_games_table(
@@ -271,16 +211,12 @@ def render_generation_games_table(
         return
     rows: list[dict[str, str]] = []
     for index, game in enumerate(games):
-        core_numbers = extract_numbers(
-            game.get("core_numbers", game.get("numbers", []))
-        )
         final_card_numbers = extract_numbers(
             game.get("final_card_numbers", game.get("numbers", []))
         )
         rows.append(
             {
                 "jogo": str(index + 1),
-                "núcleo_core_002": format_numbers(core_numbers),
                 "cartão_final": format_numbers(final_card_numbers),
             }
         )
@@ -294,10 +230,8 @@ def render_generation_games_table(
 def render_governance_expander(
     *, render_constitutional_panel: Callable[..., None]
 ) -> None:
-    with st.expander("Detalhes de governança", expanded=False):
-        render_constitutional_panel(compact=True)
-        st.caption(f"Lei 15A: inoperante · Status: {LEI15A_FORMAL_STATUS}")
-        st.caption(LEI15A_MANDATORY_QUOTE)
+    with st.expander("Como o sistema funciona hoje", expanded=False):
+        render_constitutional_panel(compact=False)
 
 
 def render_technical_expander(
@@ -308,18 +242,8 @@ def render_technical_expander(
         if spread_generation:
             st.write("Jogos espalhados dentro dos padrões oficiais (ADR 052).")
             st.json(spread_generation)
-        else:
-            st.code(
-                "generate_best_games(\n"
-                "    count=...,\n"
-                "    pool_size=...,\n"
-                f"    batch_label={BATCH_LABEL!r},\n"
-                f"    ml_enabled={bool(result.get('ml_enabled', False))},\n"
-                ")",
-                language="python",
-            )
         st.caption(
-            "Geração não constitui promessa de acerto. Lote rastreável via PostgreSQL."
+            "Gerar jogos não é promessa de acerto. O lote fica gravado no banco."
         )
         st.json(
             {
@@ -332,11 +256,4 @@ def render_technical_expander(
                     int(result.get("selected_card_format", 15) or 15)
                 ),
             }
-        )
-
-
-def render_six_bases_expander() -> None:
-    with st.expander("Leitura Lei 15 / 6 Bases", expanded=False):
-        st.write(
-            "Consulte **Cobertura Estrutural** no menu institucional para drilldown completo."
         )

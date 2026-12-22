@@ -26,15 +26,7 @@ PREMIUM_SOURCE = inspect.getsource(admin_app._render_conference_summary_and_prem
 # Estrutura da tela (source inspection)
 # --------------------------------------------------------------------------- #
 def test_technical_details_collapsed_at_end() -> None:
-    assert 'st.expander("Detalhes técnicos e governança", expanded=False)' in PAGE_SOURCE
-
-
-def test_governance_not_at_top() -> None:
-    # Governança deve aparecer DEPOIS da Conferência oficial (dentro do expansor técnico).
-    idx_conf = PAGE_SOURCE.index('### Conferência oficial')
-    idx_gov = PAGE_SOURCE.index("render_conference_governance_section")
-    idx_tech = PAGE_SOURCE.index('st.expander("Detalhes técnicos e governança"')
-    assert idx_conf < idx_tech < idx_gov
+    assert 'st.expander("Detalhes técnicos", expanded=False)' in PAGE_SOURCE
 
 
 def test_page_uses_summary_and_audit_helpers() -> None:
@@ -130,14 +122,13 @@ def test_premium_results_only_show_generations_with_11_plus(monkeypatch: pytest.
     recorder = _Recorder()
     monkeypatch.setattr(admin_app, "st", recorder)
     results = _build_results()
-    status = {101: "officialized", 103: "approved_with_warning"}
 
-    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results, status)
+    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results)
 
     joined = " ".join(recorder.markdowns)
-    assert "Geração #101" in joined
-    assert "Geração #103" in joined
-    assert "Geração #102" not in joined  # best_hits 10 excluída
+    assert "**Lote 101**" in joined
+    assert "**Lote 103**" in joined
+    assert "**Lote 102**" not in joined  # best_hits 10 excluída
 
 
 def test_summary_distribution_counts(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -145,14 +136,14 @@ def test_summary_distribution_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(admin_app, "st", recorder)
     results = _build_results()
 
-    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results, {})
+    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results)
 
     # 11 aparece em 101 (1) e 103 (1) = 2; 13 em 101 = 1
-    assert recorder.metrics["Jogos com 11"] == 2
-    assert recorder.metrics["Jogos com 12"] == 0
-    assert recorder.metrics["Jogos com 13"] == 1
-    assert recorder.metrics["Jogos com 14"] == 0
-    assert recorder.metrics["Jogos com 15"] == 0
+    assert recorder.metrics["Com 11 acertos"] == 2
+    assert recorder.metrics["Com 12 acertos"] == 0
+    assert recorder.metrics["Com 13 acertos"] == 1
+    assert recorder.metrics["Com 14 acertos"] == 0
+    assert recorder.metrics["Com 15 acertos"] == 0
     assert recorder.metrics["Concurso"] == 3713
 
 
@@ -161,11 +152,11 @@ def test_premium_dataframes_only_contain_11_plus(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(admin_app, "st", recorder)
     results = _build_results()
 
-    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results, {})
+    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results)
 
     assert recorder.dataframes  # pelo menos uma geração 11+
     for df in recorder.dataframes:
-        assert all(int(hits) >= 11 for hits in df["hits"].tolist())
+        assert all(int(hits) >= 11 for hits in df["acertos"].tolist())
 
 
 def test_premium_empty_when_no_11_plus(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -173,9 +164,9 @@ def test_premium_empty_when_no_11_plus(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(admin_app, "st", recorder)
     results = [_generation(201, [8, 9, 10])]
 
-    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results, {})
+    admin_app._render_conference_summary_and_premium({"contest_number": 3713}, results)
 
-    assert any("Nenhum jogo com 11" in message for message in recorder.infos)
+    assert any("Nenhum cartão com 11" in message for message in recorder.infos)
     assert not recorder.dataframes
 
 

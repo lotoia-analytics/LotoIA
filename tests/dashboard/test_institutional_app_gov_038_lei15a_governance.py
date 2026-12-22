@@ -60,18 +60,6 @@ def test_governance_page_integrates_lei15a_section() -> None:
     assert "render_lei15a_governance_section" in source
 
 
-def test_constitutional_status_lines_lei15a_redefined(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(ENV_GENERATION_ENABLED, "0")
-    lines = institutional_app._constitutional_status_lines()
-
-    assert "REDEFINIDA" in lines["lei15a_status"]
-    assert "FUTURA" in lines["lei15a_status"]
-    assert "SUBORDINADA AO CORE_002" in lines["lei15a_status"]
-    assert "INOPERANTE" in lines["lei15a_status"]
-
-
 def test_governance_snapshot_includes_m_gov_038_mission() -> None:
     payload = institutional_governance.build_governance_snapshot(
         app_build=BUILD_MARKER,
@@ -91,20 +79,3 @@ def test_m_vis_031_regression_blocks_generation(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv(ENV_GENERATION_ENABLED, "0")
     result = institutional_app._run_clean_law15_generation(requested_count=5)
     assert result["blocked"] is True
-
-
-def test_m_vis_033_regression_core_002_module_exists() -> None:
-    from dashboard import institutional_core_002
-
-    payload = institutional_core_002.build_core_002_snapshot(generation_blocked=True)
-    assert "INOPERANTE" in payload["lei15a_status"] or "REDEFINIDA" in payload["lei15a_status"]
-
-
-def test_m_vis_037_regression_conference_audit_exists() -> None:
-    from dashboard import institutional_conference_audit
-
-    payload = institutional_conference_audit.build_conference_audit_snapshot(
-        generation_blocked=True,
-        has_persisted_batches=False,
-    )
-    assert "Lei 001" in payload["lei_001_rule"]

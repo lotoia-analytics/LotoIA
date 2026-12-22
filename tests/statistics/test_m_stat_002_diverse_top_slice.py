@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from itertools import combinations
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
@@ -13,10 +12,9 @@ from dashboard.institutional_build import BUILD_MARKER
 from lotoia.governance.institutional_agent_routing_matrix import AGENT_ESTATISTICO, AGENT_GERACAO
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL
 from lotoia.ml.ml_operational_hierarchy import (
-    STAGE_DIVERSITY,
     execute_ml_operational_hierarchy,
 )
-from lotoia.ml.overlap_format_thresholds import DIVERSITY_LOW_THRESHOLD
+from lotoia.statistics.overlap_format_thresholds import DIVERSITY_LOW_THRESHOLD
 from lotoia.ml.supervised_output_calibration import DOMINANCE_CALIBRATION_THRESHOLD
 from lotoia.statistics.diverse_top_slice_selection import (
     DOMINANT_STRUCTURAL_TRIPLE_LABEL,
@@ -29,7 +27,6 @@ from lotoia.statistics.diverse_top_slice_selection import (
     evaluate_top_slice_criteria,
     is_diverse_top_slice_enabled,
     run_mstat_002_swap_engine,
-    select_diverse_pre_gp_top_slice,
     slice_limit,
 )
 from lotoia.generator.basic_generator import _attach_scores, _build_game

@@ -15,7 +15,6 @@ def history_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     db_path = tmp_path / "m_ops_078_fix_01.db"
     create_database(db_path)
     monkeypatch.setattr(institutional_app, "DB_PATH", db_path)
-    monkeypatch.setattr(institutional_app, "_load_scientific_context_indexes", lambda: ({}, {}))
     return db_path
 
 

@@ -92,8 +92,8 @@ ACTIVE_ROUTE_ROWS: tuple[dict[str, str], ...] = tuple(
 BLOCKED_ROUTE_ROWS: tuple[dict[str, str], ...] = (
     {
         "page_id": "clean_law15_generation",
-        "label": "Gerador ADM CORE_002 — Geração Soberana Controlada",
-        "motivo": "Geração soberana controlada ativa — path generate_best_games (M-GER-044)",
+        "label": "Gerar jogos",
+        "motivo": "Bloqueada só quando LOTOIA_LEI15_CORE_002_GENERATION_ENABLED=0",
     },
 )
 
@@ -308,7 +308,7 @@ ROUTE_GUARDS: tuple[str, ...] = (
     "public_app fora do escopo deste inventário.",
     "M-VIS-057 — menu lateral enxuto; rotas antigas redirecionam com fallback seguro.",
     "M-UI-MENU-001 — governança e status constitucional ocultos do menu operacional.",
-    "M-UI-CLEAN-001 — Cobertura Nova com ML como sensor informativo; geração CORE_002 soberana direta.",
+    "M-UI-CLEAN-001 — Cobertura Nova: análise agregada por formato; geração espalhada nos padrões oficiais (ADR 052).",
 )
 
 

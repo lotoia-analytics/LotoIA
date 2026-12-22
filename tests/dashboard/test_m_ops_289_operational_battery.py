@@ -56,9 +56,7 @@ def test_battery_label_shows_total_generations_and_games() -> None:
 
     label = format_operational_battery_label(battery)
 
-    assert "Bateria BAT-001" in label
-    assert "2 gerações" in label
-    assert "20 jogos" in label
+    assert label == "Lote 67, 68: 20 cartões, 21/06/2026"
 
 
 def test_merge_battery_conference_results_consolidates_hits() -> None:

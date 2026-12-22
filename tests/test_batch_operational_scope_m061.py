@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from lotoia.analytics.scientific_calibration_engine import register_calibration_decision
 from lotoia.database.database import (
     GeneratedGame,
     GenerationEvent,
@@ -21,15 +20,6 @@ from lotoia.governance.batch_operational_scope import (
     mark_batch_superseded_by_calibration,
     summarize_active_reading_exclusions,
 )
-from lotoia.observability.card_structure_diagnostics import load_card_structure_diagnostics_from_db
-from lotoia.observability.ml_diagnostic_panels import (
-    build_central_ml_diagnostics_payload,
-    load_distinct_generation_event_count,
-    load_recent_reconciliation_runs_context,
-)
-
-
-
 def _seed_generation_with_reconciliation(
     db_path,
     *,
@@ -155,79 +145,3 @@ def test_superseded_batch_excluded_from_active_reading_helpers(tmp_path) -> None
     assert is_conference_eligible_scope(context) is False
     assert summarize_active_reading_exclusions(db_path)["excluded_batches_count"] == 1
     assert list_excluded_batches_audit(db_path)[0]["batch_id"] == batch_id
-
-
-def test_central_ml_and_cobertura_ignore_superseded_batch(tmp_path) -> None:
-    db_path = tmp_path / "scope3.db"
-    create_database(db_path)
-    active_batch = "batch-m061-active"
-    inactive_batch = "batch-m061-inactive"
-    _seed_generation_with_reconciliation(db_path, batch_id=active_batch)
-    _seed_generation_with_reconciliation(db_path, batch_id=inactive_batch)
-    mark_batch_superseded_by_calibration(
-        inactive_batch,
-        db_path=db_path,
-        reason="calibração",
-        operator="operator@test",
-    )
-
-    contexts = load_recent_reconciliation_runs_context(limit=5, db_path=db_path)
-    assert len(contexts) == 1
-
-    assert load_distinct_generation_event_count(db_path=db_path) == 1
-
-    central = build_central_ml_diagnostics_payload(db_path=db_path)
-    assert central["excluded_batches_count"] == 1
-    assert "removido" in central["excluded_batches_message"]
-
-    cobertura = load_card_structure_diagnostics_from_db(db_path)
-    assert cobertura["excluded_batches_count"] == 1
-    assert cobertura["available"] is True
-    assert cobertura["summary"]["total_geracoes"] == 1
-
-
-def test_register_calibration_decision_marks_source_batch(tmp_path) -> None:
-    db_path = tmp_path / "scope4.db"
-    create_database(db_path)
-    batch_id = "batch-scientific-calibration"
-    _seed_generation_with_reconciliation(db_path, batch_id=batch_id)
-
-    context = {
-        "source_batch_id": batch_id,
-        "game_size": 15,
-        "mode": "OBSERVAÇÃO",
-        "scientific_report": {"total_jogos_solicitados": 20},
-        "structural_report": {"quantidade_jogos_solicitados": 20},
-        "official_history": {"count": 0, "window": []},
-        "scientific_memory": {"latest": {}},
-        "reference_contests": [],
-        "policy_before": {},
-        "policy_after": {"policy_mode": "hybrid_15_towards_12_plus"},
-    }
-    decision = {
-        "strategy": "15_dezenas",
-        "game_size": 15,
-        "source_batch_id": batch_id,
-        "source_generation_range": {},
-        "structural_status": "REPROVADO",
-        "scientific_status": "REPROVADO",
-        "classification": "REPROVADA",
-        "main_reason": "calibração aplicada",
-        "recommended_action": "recalibrate_frequency_distribution",
-        "policy_before": {},
-        "policy_after": {"policy_mode": "hybrid_15_towards_12_plus"},
-        "mode": "OBSERVAÇÃO",
-        "applied": False,
-        "approved_by": "operator@test",
-        "notes": "registro supervisionado",
-        "status_visual": "REPROVADO",
-    }
-    saved = register_calibration_decision(context, decision=decision, db_path=db_path)
-
-    assert saved["batch_operational_scope"]["active_reading_scope"] is False
-    with get_session(db_path) as session:
-        event = session.query(GenerationEvent).one()
-        assert event.context_json["operational_status"] in {
-            OPERATIONAL_STATUS_SUPERSEDED,
-            OPERATIONAL_STATUS_CALIBRATION_SOURCE,
-        }

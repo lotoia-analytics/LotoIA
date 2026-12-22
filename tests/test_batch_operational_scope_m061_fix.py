@@ -18,9 +18,6 @@ from dashboard.institutional_operational_structural_coverage import (
     OPERATIONAL_GENERATION_ALL_LABEL,
     load_operational_core_002_generations,
 )
-from dashboard.institutional_supervised_ml import load_supervised_ml_operational_events_from_db
-
-
 def _seed_core_event(
     db_path,
     *,
@@ -108,21 +105,6 @@ def test_operational_dropdown_excludes_superseded_lots(tmp_path) -> None:
     assert active_id in active_ids
     assert inactive_id not in active_ids
     assert OPERATIONAL_GENERATION_ALL_LABEL == "Todos — gerações ativas CORE_002"
-
-
-def test_ml_loader_excludes_superseded_events(tmp_path) -> None:
-    db_path = tmp_path / "ml.db"
-    create_database(db_path)
-    _seed_core_event(db_path, ge_id_label="batch-active-ml")
-    inactive_id = _seed_core_event(
-        db_path,
-        ge_id_label="batch-inactive-ml",
-        lot_operational_status="superseded_by_calibration",
-    )
-
-    events = load_supervised_ml_operational_events_from_db(db_path, limit=10)
-    event_ids = {int(row["generation_event_id"]) for row in events}
-    assert inactive_id not in event_ids
 
 
 def test_mark_generation_events_superseded_persists_postgresql(tmp_path) -> None:

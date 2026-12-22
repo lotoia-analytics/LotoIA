@@ -56,5 +56,6 @@ concurso lido e as faixas usadas.
 
 ## Como reverter
 
-Definir `LOTOIA_SPREAD_GENERATION=0` no serviço do painel volta ao gerador
-anterior, que continua no código.
+O gerador anterior saiu do código na ADR 053, e a variável
+`LOTOIA_SPREAD_GENERATION` deixou de existir. Para voltar a ele, reverta o merge
+da ADR 053.

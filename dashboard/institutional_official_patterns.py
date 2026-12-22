@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import pandas as pd
@@ -19,14 +18,6 @@ from lotoia.statistics.official_pattern_memory import (
     learn_official_patterns,
     pattern_rows,
 )
-
-ENV_SPREAD_GENERATION = "LOTOIA_SPREAD_GENERATION"
-
-
-def is_spread_generation_enabled() -> bool:
-    """Ligada por padrão. `LOTOIA_SPREAD_GENERATION=0` volta ao gerador anterior."""
-    raw = os.getenv(ENV_SPREAD_GENERATION, "1").strip().lower()
-    return raw not in {"0", "false", "no", "off"}
 
 
 def _format(numbers: list[int]) -> str:
@@ -82,7 +73,7 @@ def build_spread_generation_payload(
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def _cached_pattern_memory(latest_contest_number: int | None) -> OfficialPatternMemory:
+def cached_pattern_memory(latest_contest_number: int | None) -> OfficialPatternMemory:
     # O número do último concurso faz parte da chave: resultado novo, memória nova.
     _ = latest_contest_number
     return learn_official_patterns(load_draws())
@@ -91,7 +82,7 @@ def _cached_pattern_memory(latest_contest_number: int | None) -> OfficialPattern
 def render_official_patterns_expander(latest_contest_number: int | None) -> None:
     with st.expander("Memória dos padrões da Lotofácil", expanded=False):
         try:
-            memory = _cached_pattern_memory(latest_contest_number)
+            memory = cached_pattern_memory(latest_contest_number)
         except (RuntimeError, ValueError) as exc:
             st.warning(f"Memória dos padrões indisponível: {exc}")
             return

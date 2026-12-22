@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 from pathlib import Path
 
 from dashboard.institutional_build import BUILD_MARKER
@@ -118,16 +117,6 @@ def test_apply_structural_policy_bundle(tmp_path: Path) -> None:
     assert games[0].get("structural_policy_15d_validation", {}).get("approved") is True
 
 
-def test_central_ml_exposes_structural_policy_15d_card() -> None:
-    import dashboard.institutional_ml_calibration_cockpit as cockpit
-
-    source = inspect.getsource(cockpit._render_technical_audit_section)
-    card_source = inspect.getsource(cockpit._render_structural_policy_15d_card)
-    assert "_render_structural_policy_15d_card" in source
-    assert "M-ML-070" in card_source
-    assert "structural_policy_15d_memory" in card_source
-
-
 def test_build_marker_v59() -> None:
     assert BUILD_MARKER == "institutional-adm-runtime-v97"
 
@@ -184,10 +173,3 @@ def test_verdict_integration_policy_non_compliant() -> None:
     assert "structural_policy_15d_non_compliant" in list(
         (payload.get("trace") or {}).get("rule_triggers") or []
     )
-
-
-def test_coverage_render_function_exists() -> None:
-    from dashboard import institutional_structural_policy_coverage as module
-
-    assert callable(module.render_structural_policy_15d_operational_block)
-    assert callable(module.build_structural_policy_coverage_context)

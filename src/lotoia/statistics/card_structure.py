@@ -157,7 +157,7 @@ def compute_gp_redundancy(
     game_size: int | None = None,
 ) -> dict[str, Any]:
     """Redundância GP com régua format-aware M-ML-067 (quase repetidos = overlap N e N-1)."""
-    from lotoia.ml.overlap_format_thresholds import build_pair_overlap_distribution
+    from lotoia.statistics.overlap_format_thresholds import build_pair_overlap_distribution
 
     normalized = [sorted({int(number) for number in game}) for game in games if game]
     if len(normalized) < 2:

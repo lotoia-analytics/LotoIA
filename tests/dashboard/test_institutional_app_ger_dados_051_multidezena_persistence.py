@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -86,11 +85,6 @@ def test_persist_multidezena_uses_final_card_numbers(
         "_load_latest_contest_summary",
         lambda: {"contest_number": 3712},
     )
-    monkeypatch.setattr(
-        institutional_app,
-        "build_supervised_ml_persistence_bundle",
-        lambda games, **kw: {"decision_trace": [], "feature_attribution": [], "generation_lineage": []},
-    )
 
     result = {
         "games": [{"numbers": list(range(1, 16)), "final_score": {}}],
@@ -136,5 +130,5 @@ def test_analytical_row_includes_batch_label_and_format() -> None:
     )
     assert row["formato_cartao"] == 17
     assert row["analysis_batch_label"] == "STRUCT_LEI15_CORE_CANDIDATE_002_17D_001"
-    assert row["ml_enabled"] is True
+    assert "ml_enabled" not in row
     assert len(row["dezenas"].split()) == 17

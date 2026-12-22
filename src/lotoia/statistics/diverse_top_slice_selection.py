@@ -17,7 +17,7 @@ from lotoia.config.structural_policy_config import (
     MAX_PREFIX_SUFFIX_SHARE,
 )
 from lotoia.governance.institutional_agent_routing_matrix import AGENT_GERACAO
-from lotoia.ml.overlap_format_thresholds import DIVERSITY_LOW_THRESHOLD
+from lotoia.statistics.overlap_format_thresholds import DIVERSITY_LOW_THRESHOLD
 from lotoia.ml.structural_policy_15d import is_structural_policy_15d_format
 from lotoia.ml.supervised_output_calibration import (
     DOMINANCE_CALIBRATION_THRESHOLD,

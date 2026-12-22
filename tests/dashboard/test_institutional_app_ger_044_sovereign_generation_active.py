@@ -59,35 +59,6 @@ def test_non_sovereign_label_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
         institutional_app._resolve_adm_sovereign_batch_label("STRUCT_TEST_15D_001")
 
 
-def test_legacy_generate_direct_15_still_blocked() -> None:
-    with pytest.raises(RuntimeError, match="BLK-LEGACY-GEN-001"):
-        institutional_app._generate_direct_15_games(
-            total_games=1,
-            seed=1,
-            history_frequency={},
-            latest_numbers=set(),
-            batch_number_usage={},
-            batch_profile_usage={},
-            batch_total_games=1,
-            core_numbers=[],
-            discouraged_numbers=[],
-            max_frequency_ratio=1.0,
-            min_frequency_ratio=0.0,
-            preferred_profile_ratios={},
-            odd_min=5,
-            odd_max=10,
-            even_min=5,
-            even_max=10,
-            sequence_max=15,
-            coverage_min=0.0,
-            entropy_min=0.0,
-            repeat_min=0,
-            repeat_max=15,
-            preferred_parity_pairs=[],
-            allowed_parity_pairs=[],
-        )
-
-
 def test_invoke_sovereign_path_uses_generate_best_games(
     monkeypatch: pytest.MonkeyPatch,
     sovereign_generation_enabled,
@@ -145,8 +116,8 @@ def test_governance_mission_registry_includes_m_ger_044() -> None:
 def test_activation_snapshot_documents_path() -> None:
     payload = sovereign_gen.build_sovereign_generation_activation_snapshot()
     assert payload["batch_label"] == BATCH_LABEL
-    assert payload["ml_enabled"] is False
-    assert payload["sovereign_path"] == "generate_best_games"
+    assert "ml_enabled" not in payload
+    assert payload["generation_path"] == "generate_spread_batch"
     assert payload["generation_active"] is True
 
 
@@ -214,5 +185,5 @@ def test_persist_path_includes_sovereign_batch_label(
     ctx = captured.get("generation_context") or {}
     assert list(ctx.get("previous_contest_numbers") or []) == list(range(1, 16))
     assert ctx.get("analysis_batch_label") == BATCH_LABEL
-    assert ctx.get("ml_enabled") is False
+    assert "ml_enabled" not in ctx
     assert ctx.get("sovereign_generation_path") == "generate_best_games"

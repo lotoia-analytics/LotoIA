@@ -7,18 +7,18 @@ from typing import Any, Callable
 
 MISSION_ID = "M-DADOS-048"
 
-SOVEREIGN_SOURCE_LABEL = "PostgreSQL / imported_contests"
+SOVEREIGN_SOURCE_LABEL = "banco de dados"
 
 ENV_OPERATOR_EXPECTED_CONTEST = "LOTOIA_OPERATOR_EXPECTED_CONTEST"
 
 PLAUSIBILITY_GAP_ABOVE_EXPECTED = 50
 
 OUTLIER_ARTIFACT_TEMPLATE = (
-    "Concursos ignorados como artefato/outlier em imported_contests: {excluded}."
+    "Concursos ignorados por terem dados inválidos: {excluded}."
 )
 
 SYNC_DIVERGENCE_TEMPLATE = (
-    "Base oficial PostgreSQL desatualizada — último concurso persistido: {persisted}, "
+    "Resultados desatualizados no banco. Último gravado: {persisted}, "
     "esperado pelo operador: {expected}."
 )
 
@@ -30,12 +30,12 @@ NUMBERS_MISMATCH_TEMPLATE = (
 VALID_LOTOFACIL_DEZENAS_COUNT = 15
 
 HISTORY_SOURCE_DIVERGENCE_TEMPLATE = (
-    "lotofacil_official_history diverge de imported_contests — "
-    "history_max={history_max}, imported_max={imported_max}. UI usa imported_contests."
+    "As duas tabelas de resultados estão diferentes: o histórico vai até o "
+    "{history_max} e o painel usa a outra, que vai até o {imported_max}."
 )
 
 INVALID_CONTEST_SESSION_RESET_TEMPLATE = (
-    "Concurso {invalid} ignorado — inválido ou ausente em imported_contests. "
+    "Concurso {invalid} ignorado: inválido ou ausente no banco. "
     "Selecionado: {selected}."
 )
 
@@ -212,7 +212,7 @@ def build_monitored_contest_card(
             "display_contest_number": "—",
             "source": SOVEREIGN_SOURCE_LABEL,
             "sync_status": "EMPTY",
-            "sync_message": "Nenhum concurso persistido em imported_contests.",
+            "sync_message": "Nenhum resultado oficial gravado no banco.",
             "draw_date": "",
             "numbers": [],
             "operator_expected_contest": expected,

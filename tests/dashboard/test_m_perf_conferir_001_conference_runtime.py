@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -12,7 +11,6 @@ from dashboard.institutional_build import BUILD_MARKER
 from dashboard.institutional_conference_runtime import (
     MISSION_ID,
     SESSION_CONFERENCE_CACHE,
-    SESSION_CONFERENCE_SELECTED_GE,
     conference_cache_key,
     default_conference_generation_event_id,
     format_conference_lot_label,
@@ -34,7 +32,7 @@ def test_conference_page_loads_summary_only_with_limit() -> None:
 
 def test_conference_page_single_lot_on_demand() -> None:
     source = inspect.getsource(institutional_app._render_conference_page)
-    assert "Conferir bateria selecionada" in source
+    assert "Conferir lote selecionado" in source
     assert "SESSION_CONFERENCE_SELECTED_BATTERY" in source
     assert "build_operational_battery_groups" in source
     assert "st.spinner" in source
@@ -144,19 +142,6 @@ def test_run_institutional_conference_single_lot_only(monkeypatch: pytest.Monkey
             "diagnostics": {},
         },
     )
-    monkeypatch.setattr(
-        institutional_app,
-        "discover_scientific_generation_policy",
-        lambda *_args, **_kwargs: {"policy": {}, "policy_before": {}, "policy_after": {}},
-    )
-    monkeypatch.setattr(
-        institutional_app,
-        "build_post_reconciliation_scientific_memory",
-        lambda **_kwargs: {"memory_id": 1},
-    )
-    monkeypatch.setattr(institutional_app, "_persist_scientific_reconciliation_memory", lambda payload: payload)
-    monkeypatch.setattr(institutional_app, "build_strong_near_miss_scientific_memory", lambda **_kwargs: {})
-    monkeypatch.setattr(institutional_app, "build_batch_reconciliation_scientific_memory", lambda **_kwargs: {})
     monkeypatch.setattr(institutional_app, "persist_generation_event_conference_mark", lambda **_kwargs: True)
     monkeypatch.setattr(institutional_app.st, "session_state", {}, raising=False)
 

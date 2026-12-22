@@ -69,15 +69,14 @@ def test_constitutional_status_lines_blocked_when_env_zero(
     monkeypatch.setenv(ENV_GENERATION_ENABLED, "0")
     lines = institutional_app._constitutional_status_lines()
 
-    assert lines["core_id"] == "LEI15_CORE_002"
-    assert lines["batch_label"] == BATCH_LABEL
-    assert lines["generation_status"] == "BLOQUEADA"
-    assert "REDEFINIDA" in lines["lei15a_status"]
-    assert "INOPERANTE" in lines["lei15a_status"]
-    assert "ASSISTIVO" in lines["ml_status"]
-    assert lines["history_status"] == "PROTEGIDO"
-    assert "M-GOV-030" in lines["gestao_projetos"]
-    assert "PR #124" in lines["inventario_painel"]
+    assert lines["Geração"] == "BLOQUEADA"
+    assert "todos os concursos oficiais" in lines["Memória dos padrões"]
+    assert "todas as dezenas" in lines["Conferência"]
+    assert "protegido" in lines["Histórico"]
+    assert lines["Etiqueta dos lotes"] == BATCH_LABEL
+    texto = " ".join([*lines, *lines.values()])
+    for antigo in ("ML", "Lei 15A", "CORE_002 ativo", "calibração"):
+        assert antigo not in texto
 
 
 def test_delete_history_page_source_has_no_active_purge_button() -> None:
