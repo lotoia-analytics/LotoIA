@@ -82,7 +82,7 @@ snapshots/         # Institutional evolution records
 | `governance/` | Institutional decisions and audit trail |
 | `backtesting/` | Temporal validation (walk-forward mandatory) |
 | `experiments/` | ML governance and comparative benchmarking |
-| `config.py` | Pydantic settings loaded from `.env` |
+| `config/app_settings.py` | Pydantic settings loaded from `.env` |
 
 ### Data flow
 
