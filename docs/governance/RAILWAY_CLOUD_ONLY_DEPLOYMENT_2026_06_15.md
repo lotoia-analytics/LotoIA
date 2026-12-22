@@ -32,6 +32,16 @@ Configuração do painel em **Settings** (o Railway deixa de ler `railway.toml` 
 | Healthcheck Timeout | 300 s |
 | Restart Policy | On Failure, 5 tentativas |
 
+Configuração da landing (Root Directory `lotoia-landing`), também em **Settings**:
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `npm run start` |
+| Healthcheck Path | `/` |
+| Healthcheck Timeout | 300 s |
+| Restart Policy | On Failure, 10 tentativas |
+
 ---
 
 ## 2. Variáveis Railway — obrigatórias (produção)
