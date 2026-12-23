@@ -1,0 +1,47 @@
+name: devolver-lote-156
+
+# Devolve um lote apagado do painel (scripts/ops/devolver_lote_156.py).
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "simular apenas verifica; aplicar grava o lote"
+        required: true
+        default: simular
+        type: choice
+        options: [simular, aplicar]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devolver-lote-156
+
+jobs:
+  devolver:
+    # Somente o dono do repositorio, e somente com o codigo revisado da main.
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install --quiet -r requirements.txt
+
+      - name: Restore lot
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          LOTOIA_CLOUD_ONLY: "1"
+          MODO: ${{ inputs.modo }}
+        run: python scripts/ops/devolver_lote_156.py "$MODO"
