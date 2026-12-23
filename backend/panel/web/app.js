@@ -1,0 +1,76 @@
+import { html, render, useEffect, useState } from './vendor/htm-preact.js';
+import { api, go, useAction, useRoute, whenSignedOut } from './core.js';
+import { Failure, Icon } from './ui.js';
+import { Cobertura } from './pages/cobertura.js';
+import { Conferir } from './pages/conferir.js';
+import { Consultas } from './pages/consultas.js';
+import { Gerar } from './pages/gerar.js';
+import { Historico } from './pages/historico.js';
+import { Inicio } from './pages/inicio.js';
+
+const PAGES = {
+  inicio: ['Início', Inicio],
+  gerar: ['Gerar', Gerar],
+  conferir: ['Conferir', Conferir],
+  consultas: ['Consultas', Consultas],
+  cobertura: ['Cobertura', Cobertura],
+  historico: ['Histórico', Historico],
+};
+const THEME = 'lotoia-tema';
+
+const Logo = ({ light }) => html`<img class="logo" src="img/logo-${light ? 'claro' : 'escuro'}.png" width="600" height="213" alt="LotoIA" />`;
+
+function Login({ light, onSigned }) {
+  const signing = useAction();
+  const submit = (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    signing.run(async () => onSigned(await api('login', { email: form.get('email'), password: form.get('password') })));
+  };
+  return html`<main class="login"><form class="box stack" onSubmit=${submit}>
+    <${Logo} light=${light} />
+    <h2>Entrar no painel</h2>
+    <div><label class="lab" for="email">E-mail</label><input id="email" name="email" class="field" type="email" autocomplete="username" required /></div>
+    <div><label class="lab" for="password">Senha</label><input id="password" name="password" class="field" type="password" autocomplete="current-password" required /></div>
+    <${Failure}>${signing.error}<//>
+    <button class="btn" disabled=${signing.busy}>${signing.busy ? 'Entrando…' : 'Entrar'}</button>
+  </form></main>`;
+}
+
+function Panel({ light, flip, onLeave }) {
+  const [name = 'inicio', ...rest] = useRoute();
+  const page = Object.hasOwn(PAGES, name) ? name : 'inicio';
+  const View = PAGES[page][1];
+  const leaving = useAction();
+  useEffect(() => { document.title = `${PAGES[page][0]} · LotoIA`; }, [page]);
+  return html`<div class="app">
+    <header class="side"><div class="side-in">
+      <${Logo} light=${light} />
+      <nav class="menu" aria-label="Menu">${Object.entries(PAGES).map(([key, [label]]) => html`<a key=${key} class="nav" href="#/${key}" aria-current=${key === page ? 'page' : 'false'}><${Icon} name=${key} /><span>${label}</span></a>`)}</nav>
+      <div class="tools">
+        <button type="button" class="nav" onClick=${flip}><${Icon} name="tema" /><span>${light ? 'Fundo escuro' : 'Fundo claro'}</span></button>
+        <button type="button" class="nav" disabled=${leaving.busy} onClick=${() => leaving.run(async () => { await api('logout', {}); onLeave(); })}><${Icon} name="sair" /><span>Sair</span></button>
+      </div>
+    </div></header>
+    <main class="main"><${View} key=${page} route=${rest} /></main>
+  </div>`;
+}
+
+function App() {
+  const [user, setUser] = useState(undefined);
+  const [failure, setFailure] = useState(null);
+  const [light, setLight] = useState(() => localStorage.getItem(THEME) === 'claro');
+  useEffect(() => {
+    whenSignedOut(() => setUser(null));
+    api('me').then(setUser, (error) => setFailure(error.message));
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('claro', light);
+    localStorage.setItem(THEME, light ? 'claro' : 'escuro');
+  }, [light]);
+  if (user) return html`<${Panel} light=${light} flip=${() => setLight((on) => !on)} onLeave=${() => { go('inicio'); setUser(null); }} />`;
+  if (user === null) return html`<${Login} light=${light} onSigned=${setUser} />`;
+  return failure ? html`<main class="login"><${Failure}>${failure}<//></main>` : null;
+}
+
+render(html`<${App} />`, document.body);

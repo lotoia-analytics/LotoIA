@@ -1,0 +1,208 @@
+"""Servidor do painel novo: `uvicorn backend.panel.app:app`."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from lotoia_runtime import ensure_src_layout
+
+ensure_src_layout()
+
+from backend.panel import auth, queries  # noqa: E402
+from lotoia.clients.deploy_info import build_deploy_info  # noqa: E402
+from lotoia.database.contest_repository import ContestRepository  # noqa: E402
+from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
+from lotoia.governance.cloud_runtime_policy import enforce_cloud_runtime_policy  # noqa: E402
+from lotoia.governance.lei15_core_002_sovereign import is_generation_enabled  # noqa: E402
+from lotoia.ingestion.result_sync_service import ResultSyncService  # noqa: E402
+from lotoia.operations.lot_checking import check_lot  # noqa: E402
+from lotoia.operations.lot_creation import (  # noqa: E402
+    CARD_SIZES,
+    FUTURE_TARGETS,
+    MAX_CARDS,
+    PAST_TARGETS,
+    create_lot,
+    resolve_target,
+)
+from lotoia.statistics.lot_report import chance_prize_share  # noqa: E402
+
+logger = logging.getLogger(__name__)
+WEB = Path(__file__).parent / "web"
+CONTENT_POLICY = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+
+Window = Annotated[int, Query(ge=0, le=300)]
+api = APIRouter(prefix="/api", dependencies=[Depends(auth.current_user)])
+
+
+class NewLot(BaseModel):
+    quantity: int
+    size: int
+    target: int | None = None
+
+
+class Card(BaseModel):
+    numbers: list[int]
+
+
+@api.get("/home")
+def home() -> dict[str, Any]:
+    return queries.home_view()
+
+
+@api.get("/generation")
+def generation() -> dict[str, Any]:
+    upcoming = resolve_target(None)
+    return {
+        "enabled": is_generation_enabled(),
+        "target": upcoming,
+        "first_target": max(1, upcoming - 1 - PAST_TARGETS),
+        "last_target": upcoming - 1 + FUTURE_TARGETS,
+        "max_cards": MAX_CARDS,
+        "sizes": [{"size": size, "chance": chance_prize_share(size)} for size in CARD_SIZES],
+        "memory": queries.memory_view(),
+    }
+
+
+@api.get("/lots")
+def lots() -> list[dict[str, Any]]:
+    return queries.lots_view()
+
+
+@api.post("/lots")
+def new_lot(order: NewLot) -> dict[str, Any]:
+    lot = create_lot(quantity=order.quantity, card_size=order.size, target_contest=order.target)
+    return {**queries.lot_view(lot.lot_id), "repeated_removed": lot.repeated_removed}
+
+
+@api.get("/lots/{lot_id}")
+def lot(lot_id: int) -> dict[str, Any]:
+    return queries.lot_view(lot_id)
+
+
+@api.post("/lots/{lot_id}/check")
+def check(lot_id: int) -> dict[str, Any]:
+    check_lot(lot_id)
+    return queries.lot_view(lot_id)
+
+
+@api.get("/lots/{lot_id}/simulation")
+def simulation(
+    lot_id: int, window: Annotated[int, Query(ge=1, le=50)] = 20, first: int | None = None, last: int | None = None
+) -> dict[str, Any]:
+    return queries.simulation_view(lot_id, first, last, window)
+
+
+@api.post("/sync")
+def sync() -> dict[str, Any]:
+    """Busca o resultado oficial mais recente, sem esperar a rotina automática."""
+    repository = ContestRepository(DEFAULT_DATABASE_PATH)
+    before = int(repository.get_last_contest() or 0)
+    summary = ResultSyncService(repository=repository).sync_latest()
+    if summary.commit_state != "ok":
+        logger.warning("PANEL_SYNC_FAILED error=%s", summary.error_message)
+        raise ValueError("A Caixa não respondeu agora. Tente de novo em alguns minutos.")
+    repository.sync_official_history_from_imported_contests()
+    after = int(repository.get_last_contest() or 0)
+    return {"latest": after, "new": max(0, after - before)}
+
+
+@api.get("/contests/recent")
+def recent(window: Annotated[int, Query(ge=1, le=300)] = 20) -> list[dict[str, Any]]:
+    return queries.recent_view(window)
+
+
+@api.get("/contests/latest")
+def latest_contest() -> dict[str, Any]:
+    return queries.contest_view()
+
+
+@api.get("/contests/{contest}")
+def contest(contest: int) -> dict[str, Any]:
+    return queries.contest_view(contest)
+
+
+@api.get("/numbers")
+def numbers(window: Window = 50) -> dict[str, Any]:
+    return queries.numbers_view(window)
+
+
+@api.get("/moves")
+def moves(window: Annotated[int, Query(ge=1, le=300)] = 20) -> dict[str, Any]:
+    return queries.moves_view(window)
+
+
+@api.get("/patterns")
+def patterns(key: str, window: Window = 100) -> dict[str, Any]:
+    return queries.patterns_view(key, window)
+
+
+@api.post("/card")
+def card(body: Card) -> dict[str, Any]:
+    return queries.card_view(body.numbers)
+
+
+@api.get("/coverage/lot/{lot_id}")
+def lot_coverage(lot_id: int) -> dict[str, Any]:
+    return queries.lot_coverage(lot_id)
+
+
+@api.get("/coverage/size/{size}")
+def size_coverage(size: int, spread: bool = True) -> dict[str, Any]:
+    return queries.size_coverage(size, spread)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    enforce_cloud_runtime_policy(DEFAULT_DATABASE_PATH)
+    yield
+
+
+app = FastAPI(title="Painel LotoIA", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(auth.router)
+app.include_router(api)
+
+
+@app.exception_handler(queries.NotFound)
+def not_found(_: Request, error: queries.NotFound) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status_code=404)
+
+
+@app.exception_handler(ValueError)
+def refused(_: Request, error: ValueError) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status_code=422)
+
+
+@app.middleware("http")
+async def headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = CONTENT_POLICY
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    # A tela muda a cada publicação; os dados, a cada conferência.
+    response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else "no-cache"
+    return response
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok", "git_sha": build_deploy_info()["git_sha"]}
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(WEB / "index.html")
+
+
+app.mount("/", StaticFiles(directory=WEB))

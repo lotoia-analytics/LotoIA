@@ -1,0 +1,142 @@
+"""Login, leituras e tela do painel novo."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from backend.panel import app as panel
+from backend.panel import auth, queries
+from lotoia.authentication import AuthenticationService
+from lotoia.database.database import AuthSession, get_session
+from lotoia.operations.lot_checking import check_lot
+from lotoia.operations.lot_creation import create_lot
+from tests.panel.conftest import LATEST
+
+EMAIL, PASSWORD = "dono@exemplo.com", "Senha-de-teste-1"
+LOGIN = {"email": EMAIL, "password": PASSWORD}
+
+
+@pytest.fixture
+def client(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(auth, "DEFAULT_DATABASE_PATH", db_path)
+    monkeypatch.setattr(auth, "guard", auth.LoginGuard())
+    monkeypatch.setattr(queries, "DB", db_path)
+    queries._history.cache_clear()
+    queries._memory.cache_clear()
+    AuthenticationService(db_path).register_user(email=EMAIL, password=PASSWORD, role="admin")
+    yield TestClient(panel.app)
+    queries._history.cache_clear()
+    queries._memory.cache_clear()
+
+
+def test_every_api_route_needs_login(client: TestClient) -> None:
+    routes = [r for r in panel.app.routes if isinstance(r, APIRoute) and r.path.startswith("/api")]
+    assert len(routes) > 15
+    for route in routes:
+        if route.path == "/api/login":
+            continue
+        path = route.path.format(lot_id=1, contest=1, size=15) if "{" in route.path else route.path
+        for method in route.methods:
+            assert client.request(method, path, json={}).status_code == 401, path
+
+
+def test_login_and_logout(client: TestClient) -> None:
+    response = client.post("/api/login", json=LOGIN)
+    assert response.json() == {"email": EMAIL}
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    token = client.cookies[auth.COOKIE]
+    assert client.get("/api/me").status_code == 200
+
+    client.post("/api/logout", json={})
+    client.cookies.set(auth.COOKIE, token)
+    assert client.get("/api/me").status_code == 401
+
+
+def test_cookie_is_secure_in_production(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(auth, "is_cloud_production_runtime", lambda: True)
+    assert "secure" in client.post("/api/login", json=LOGIN).headers["set-cookie"].lower()
+
+
+def test_only_the_admin_enters(client: TestClient, db_path: Path) -> None:
+    other = {"email": "outra@exemplo.com", "password": PASSWORD}
+    AuthenticationService(db_path).register_user(**other, role="user")
+    assert client.post("/api/login", json=other).status_code == 403
+    assert client.get("/api/me").status_code == 401
+
+
+def test_session_expires(client: TestClient, db_path: Path) -> None:
+    client.post("/api/login", json=LOGIN)
+    with get_session(db_path) as session:
+        session.query(AuthSession).update(
+            {AuthSession.created_at: datetime.now(UTC) - auth.SESSION_LIFE - timedelta(minutes=1)}
+        )
+        session.commit()
+    assert client.get("/api/me").status_code == 401
+
+
+def test_wrong_passwords_lock_only_who_typed_them(client: TestClient) -> None:
+    wrong = {**LOGIN, "password": "errada"}
+    stranger, owner = {"X-Real-IP": "10.0.0.1"}, {"X-Real-IP": "10.0.0.2"}
+    for _ in range(auth.MAX_FAILURES_PER_CLIENT):
+        assert client.post("/api/login", json=wrong, headers=stranger).status_code == 401
+    assert client.post("/api/login", json=LOGIN, headers=stranger).status_code == 429
+    assert client.post("/api/login", json=LOGIN, headers=owner).status_code == 200
+
+
+def test_pages_read_the_saved_lots(client: TestClient, db_path: Path) -> None:
+    done = create_lot(quantity=12, card_size=18, target_contest=LATEST, seed=1, db_path=db_path)
+    waiting = create_lot(quantity=2, card_size=15, seed=2, db_path=db_path)
+    check_lot(done.lot_id, db_path)
+    client.post("/api/login", json=LOGIN)
+
+    home = client.get("/api/home").json()
+    assert home["result"]["contest"] == LATEST
+    assert [row["id"] for row in home["waiting"]] == [waiting.lot_id]
+    assert home["latest_contest"]["contest"] == LATEST
+
+    lot = client.get(f"/api/lots/{done.lot_id}").json()
+    assert lot["prized"] == len(lot["prized_cards"]) == home["totals"]["prized"] > 0
+    assert min(card["hits"] for card in lot["prized_cards"]) >= 11
+    assert lot["value"] is None  # valor ainda não publicado: "a divulgar", nunca zero
+    listed = {row["id"]: row for row in client.get("/api/lots").json()}
+    assert (listed[done.lot_id]["situation"], listed[waiting.lot_id]["situation"]) == ("premiado", "a_conferir")
+    assert not listed[waiting.lot_id]["ready"]
+
+    simulated = client.get(f"/api/lots/{done.lot_id}/simulation?window=1").json()
+    assert simulated["prized_cards"] == lot["prized"]
+    assert set(simulated["tiers"]) == {"11", "12", "13", "14", "15"}
+    assert client.get(f"/api/lots/{done.lot_id}/simulation?first=1&last=60").status_code == 422
+    assert client.get(f"/api/coverage/lot/{done.lot_id}").json()["cards"] == 12
+    assert client.get("/api/coverage/size/18").json()["lots"] == 1
+    assert client.get("/api/coverage/size/22").status_code == 404
+
+
+def test_queries(client: TestClient) -> None:
+    client.post("/api/login", json=LOGIN)
+    assert client.get("/api/contests/latest").json()["contest"] == LATEST
+    assert client.get("/api/contests/999").status_code == 404
+    assert len(client.get("/api/contests/recent?window=10").json()) == 10
+    assert client.get("/api/numbers?window=0").json()["window"] == LATEST
+    assert len(client.get("/api/moves?window=20").json()["draws"]) == 20
+    for option in client.get("/api/patterns?key=soma").json()["options"]:
+        assert client.get(f"/api/patterns?key={option['key']}").json()["rows"]
+    assert client.get("/api/patterns?key=nada").status_code == 404
+    card = client.post("/api/card", json={"numbers": list(range(1, 17))}).json()
+    assert len(card["numbers"]) == 16
+    assert client.post("/api/card", json={"numbers": [1, 2]}).status_code == 422
+
+
+def test_screen_is_served_with_its_files(client: TestClient) -> None:
+    page = client.get("/")
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    for path in ("app.js", "core.js", "ui.js", "app.css", "vendor/htm-preact.js", "pages/consultas.js", "img/favicon.png"):
+        assert client.get(f"/{path}").status_code == 200, path
+    assert client.get("/health").json()["status"] == "ok"
+    assert client.get("/app.py").status_code == 404
