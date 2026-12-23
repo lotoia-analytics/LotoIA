@@ -88,6 +88,17 @@ def waiting_lots(
     ]
 
 
+def lot_ready_to_check(
+    waiting: Sequence[LotCards], latest_contest: int | None
+) -> LotCards | None:
+    """O lote do quadro, quando é um só e o concurso dele já saiu."""
+    if len(waiting) != 1 or not latest_contest:
+        return None
+    lot = waiting[0]
+    ready = lot.target_contest and lot.target_contest <= latest_contest
+    return lot if ready else None
+
+
 def waiting_message(
     waiting: Sequence[LotCards], latest_contest: int | None
 ) -> tuple[str, str]:
@@ -104,7 +115,7 @@ def waiting_message(
     detail = f"{_count(cards)} de {lot.card_size} dezenas"
     if not lot.target_contest:
         return f"Lote {lot.lot_id} a conferir", f"{detail}."
-    if latest_contest and lot.target_contest <= latest_contest:
+    if lot_ready_to_check(waiting, latest_contest):
         return (
             f"Lote {lot.lot_id} já pode ser conferido",
             f"{detail}, para o concurso {lot.target_contest}.",

@@ -66,13 +66,13 @@ def performance_rows(db_path: Any) -> list[dict[str, Any]]:
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def _cached_performance(_db_path: Any) -> list[dict[str, Any]]:
+def cached_performance(_db_path: Any) -> list[dict[str, Any]]:
     return performance_rows(_db_path)
 
 
 def render_performance_table(db_path: Any) -> None:
     st.markdown("##### Cartões premiados por tamanho de cartão")
-    rows = _cached_performance(db_path)
+    rows = cached_performance(db_path)
     if not rows:
         st.info("Ainda não há lotes conferidos.")
         return
