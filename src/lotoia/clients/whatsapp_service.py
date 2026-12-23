@@ -142,6 +142,16 @@ def _extract_message_text(message: dict[str, Any], data: dict[str, Any], payload
     return ""
 
 
+_NON_PRIVATE_JID_SUFFIXES = ("@g.us", "@broadcast", "@newsletter")
+_STRANGER_KEYWORDS = re.compile(r"loto\s*ia|loto\s*f[aá]cil", re.IGNORECASE)
+
+
+def _is_non_private_chat(key: dict[str, Any], data: dict[str, Any]) -> bool:
+    """Grupos, listas/status e canais: o bot só conversa em particular."""
+    jids = (key.get("remoteJid"), key.get("remoteJidAlt"), data.get("remoteJid"))
+    return any(str(jid or "").endswith(_NON_PRIVATE_JID_SUFFIXES) for jid in jids)
+
+
 def extract_evolution_payload(payload: dict[str, Any]) -> dict[str, Any]:
     data = _normalize_evolution_data(payload)
     key = dict(data.get("key") or {})
@@ -177,6 +187,7 @@ def extract_evolution_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "message_id": message_id,
         "from_me": from_me,
         "is_poll_update": is_poll_update,
+        "is_non_private_chat": _is_non_private_chat(key, data),
     }
 
 
@@ -302,6 +313,12 @@ def process_whatsapp_webhook(
             "phone": phone,
         }
 
+    if extracted.get("is_non_private_chat"):
+        return {
+            "status": "ignored",
+            "reason": "non_private_chat",
+        }
+
     if extracted.get("is_poll_update"):
         return {
             "status": "ignored",
@@ -328,6 +345,13 @@ def process_whatsapp_webhook(
     state_repo = WhatsAppStateRepository(db_path)
     contest_number = parse_contest_number(text)
     awaiting_concurso = state_repo.is_awaiting_concurso(reply_phone)
+
+    if not client_status and not awaiting_concurso and not _STRANGER_KEYWORDS.search(text):
+        return {
+            "status": "ignored",
+            "reason": "unregistered_without_keyword",
+            "phone": phone,
+        }
 
     if awaiting_concurso or (contest_number is not None and contest_number >= 1000):
         if contest_number is None:
