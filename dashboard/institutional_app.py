@@ -148,6 +148,7 @@ from dashboard.institutional_sovereign_generation import (
     SOVEREIGN_GENERATION_DISCLAIMER,
     sovereign_generation_status_label,
 )
+from lotoia.operations.lot_cards import load_lot_cards
 from lotoia.operations.lot_operational_status import (
     GENERATION_ORIGIN_GENERATOR,
     GENERATION_ORIGIN_SIMULATION,
@@ -4292,10 +4293,13 @@ def _render_structural_coverage_cleanup_feedback() -> None:
             st.warning(f"{label}: {reason}")
 
 
+QUEUE_CLEANUP_CONFIRM = "structural_coverage_queue_cleanup_confirm_ids"
+
+
 def _render_structural_coverage_queue_cleanup_panel(
     operational_generations: list[dict[str, Any]],
 ) -> None:
-    """Limpeza manual da fila de lotes (só remove quando a pessoa clica)."""
+    """Limpeza manual da fila de lotes (só remove depois que a pessoa confirma)."""
     active_ids = [
         int(row.get("generation_event_id", 0) or 0)
         for row in operational_generations
@@ -4309,7 +4313,13 @@ def _render_structural_coverage_queue_cleanup_panel(
     active_count = int(summary.get("active_count", 0) or 0)
     ineligible_count = int(summary.get("ineligible_count", 0) or 0)
 
-    with st.expander("Limpar fila de lotes", expanded=False):
+    eligible_ids = [int(v) for v in summary.get("eligible_generation_event_ids") or []]
+    # A confirmação vale só para os lotes mostrados: se a fila mudar, pergunta de novo.
+    confirming = (
+        bool(eligible_ids) and st.session_state.get(QUEUE_CLEANUP_CONFIRM) == eligible_ids
+    )
+
+    with st.expander("Limpar fila de lotes", expanded=confirming):
         st.write(
             f"A fila tem {active_count} lote(s): {eligible_count} pode(m) ser "
             f"removido(s) e {ineligible_count} está(ão) protegido(s). Lotes já "
@@ -4327,24 +4337,43 @@ def _render_structural_coverage_queue_cleanup_panel(
                     hide_index=True,
                     use_container_width=True,
                 )
-        cleanup_cols = st.columns([2, 1])
-        with cleanup_cols[1]:
+        if not confirming:
             if st.button(
                 "Limpar fila",
-                type="primary",
                 key="structural_coverage_manual_queue_cleanup",
-                disabled=eligible_count <= 0,
-                help="Remove do banco os lotes da fila que ainda não foram conferidos.",
+                disabled=not eligible_ids,
+                help="Mostra os lotes que serão apagados e pede a sua confirmação.",
             ):
-                result = execute_manual_structural_coverage_queue_cleanup(
-                    DB_PATH,
-                    generation_event_ids=active_ids,
-                )
-                st.session_state["_structural_coverage_manual_cleanup_result"] = result
-                if result.get("executed"):
-                    _invalidate_operational_structural_cache()
-                    st.session_state["_bust_operational_coverage_cache"] = True
+                st.session_state[QUEUE_CLEANUP_CONFIRM] = eligible_ids
                 st.rerun()
+            return
+
+        st.warning(
+            f"Apagar {eligible_count} lote(s) que ainda não foram conferidos? "
+            "Os cartões saem do banco e não dá para desfazer."
+        )
+        for lot in load_lot_cards(DB_PATH, lot_ids=eligible_ids):
+            contest = f", concurso {lot.target_contest}" if lot.target_contest else ""
+            st.markdown(f"- **Lote {lot.lot_id}**: {len(lot.cards)} cartões{contest}")
+        cancel_col, confirm_col = st.columns(2)
+        if cancel_col.button("Cancelar", key="structural_coverage_queue_cleanup_cancel"):
+            st.session_state.pop(QUEUE_CLEANUP_CONFIRM, None)
+            st.rerun()
+        if confirm_col.button(
+            "Sim, apagar os lotes",
+            type="primary",
+            key="structural_coverage_queue_cleanup_confirm",
+        ):
+            st.session_state.pop(QUEUE_CLEANUP_CONFIRM, None)
+            result = execute_manual_structural_coverage_queue_cleanup(
+                DB_PATH,
+                generation_event_ids=eligible_ids,
+            )
+            st.session_state["_structural_coverage_manual_cleanup_result"] = result
+            if result.get("executed"):
+                _invalidate_operational_structural_cache()
+                st.session_state["_bust_operational_coverage_cache"] = True
+            st.rerun()
 
 
 def _maybe_bust_operational_coverage_cache() -> None:
