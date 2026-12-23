@@ -16,6 +16,9 @@ SATURDAY, SUNDAY = 5, 6
 WEEKDAY_DRAW = time(21, 0)
 SUNDAY_DRAW = time(11, 0)
 CHRISTMAS_EVE_DRAW = time(17, 0)
+# As apostas simples fecham uma hora antes do sorteio; para o de domingo, às 22h de sábado.
+BETS_CLOSE_BEFORE = timedelta(hours=1)
+SUNDAY_BETS_CLOSE = time(22, 0)
 # Dias sem sorteio, como (dia, mês).
 FIXED_HOLIDAYS = {(1, 1), (21, 4), (1, 5), (12, 10), (2, 11), (20, 11), (25, 12), (31, 12)}
 # Carnaval (segunda e terça), Sexta-feira Santa e Corpus Christi, em dias a partir da Páscoa.
@@ -54,18 +57,28 @@ def scheduled_draw(day: date) -> datetime | None:
     return datetime.combine(day, draw, tzinfo=SAO_PAULO)
 
 
-def _drawn_without_result(latest_draw: date, now: datetime) -> bool:
-    """Diz se já houve um sorteio cujo resultado ainda não entrou no banco."""
+def bets_close(draw: datetime) -> datetime:
+    """Fim das apostas simples para o sorteio."""
+    if draw.weekday() == SUNDAY:
+        return datetime.combine(draw.date() - timedelta(days=1), SUNDAY_BETS_CLOSE, tzinfo=SAO_PAULO)
+    return draw - BETS_CLOSE_BEFORE
+
+
+def _closed_without_result(latest_draw: date, now: datetime) -> bool:
+    """Diz se as apostas do próximo concurso do banco já fecharam, com ou sem o sorteio feito."""
     today = now.astimezone(SAO_PAULO).date()
-    for day in (today, today - timedelta(days=1)):
+    for day in (today + timedelta(days=1), today, today - timedelta(days=1)):
         draw = scheduled_draw(day)
-        if draw is not None and timedelta(0) <= now - draw < RESULT_DELAY_LIMIT:
-            return latest_draw < day
+        if draw is None or not bets_close(draw) <= now < draw + RESULT_DELAY_LIMIT:
+            continue
+        if day.weekday() == SUNDAY and latest_draw == day - timedelta(days=1):
+            continue  # Quando a Caixa sorteia no sábado, é no lugar do domingo.
+        return latest_draw < day
     return False
 
 
 def resolve_open_contest(db_path: Path = DEFAULT_DATABASE_PATH) -> int | None:
-    """Próximo concurso ainda não sorteado, mesmo que o último resultado não tenha entrado."""
+    """Próximo concurso que ainda aceita apostas."""
     target = resolve_next_target_contest(db_path)
     if target is None:
         return None
@@ -74,4 +87,4 @@ def resolve_open_contest(db_path: Path = DEFAULT_DATABASE_PATH) -> int | None:
         latest_draw = datetime.strptime(str(latest.get("data") or "").strip(), "%d/%m/%Y").date()
     except ValueError:
         return target
-    return target + 1 if _drawn_without_result(latest_draw, _now()) else target
+    return target + 1 if _closed_without_result(latest_draw, _now()) else target
