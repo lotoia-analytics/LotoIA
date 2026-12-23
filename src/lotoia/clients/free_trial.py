@@ -31,6 +31,7 @@ from lotoia.clients.result_notifier import (
     claim_notice,
     notify_contest_results,
     release_notice,
+    send_report,
 )
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -221,8 +222,9 @@ def close_finished_trials(
             if (report := build_hits_report(client_id=client_id, contest=contest, db_path=db_path))
             and claim_notice(client_id, contest, db_path=db_path)
         }
-        message = "\n\n".join([*reports.values(), TRIAL_ENDED_MESSAGE])
-        if client.send_text(phone, message):
+        message = "\n\n".join([*(report.text for report in reports.values()), TRIAL_ENDED_MESSAGE])
+        share_text = next((report.share_text for report in reports.values() if report.share_text), None)
+        if send_report(client, phone, message, share_text):
             summary["closed"] += 1
         else:
             for contest in reports:

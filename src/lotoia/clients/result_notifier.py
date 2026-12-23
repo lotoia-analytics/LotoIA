@@ -13,7 +13,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 
 from lotoia.clients.conference_utils import calculate_hits, extract_game_numbers, parse_official_numbers
-from lotoia.clients.constants import SUBSCRIBE_LINE, TRIAL_PLAN_ID
+from lotoia.clients.constants import (
+    OFFICIAL_LANDING_HOST,
+    SUBSCRIBE_LINE,
+    TRIAL_LINK,
+    TRIAL_PLAN_ID,
+)
 from lotoia.clients.evolution_client import EvolutionApiClient
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import (
@@ -23,6 +28,7 @@ from lotoia.database.database import (
     LotoiaClientResultNotice,
     get_session,
 )
+from lotoia.statistics.prize_value import card_prize, format_brl, parse_contest_prizes, total_prize
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +47,13 @@ class _Pending:
     is_subscriber: bool
 
 
+@dataclass(frozen=True)
+class HitsReport:
+    text: str
+    # Só para quem teve prêmio: propaganda pronta para encaminhar, em mensagem separada.
+    share_text: str | None = None
+
+
 def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
@@ -49,7 +62,30 @@ def _hits_label(hits: int) -> str:
     return f"{hits} acerto" if hits == 1 else f"{hits} acertos"
 
 
-def build_hits_report(*, client_id: int, contest: int, db_path: Path = DEFAULT_DATABASE_PATH) -> str | None:
+def build_share_text(*, contest: int, best_hits: int, prize: float | None) -> str:
+    """Propaganda que o cliente premiado encaminha aos amigos, escrita como fala dele."""
+    worth = [f"💰 Valor do prêmio: *{format_brl(prize)}*"] if prize is not None else []
+    return "\n".join(
+        [
+            f"🍀 Meus jogos da *LotoIA* fizeram *{_hits_label(best_hits)}* na Lotofácil, "
+            f"no concurso {contest}! 🏆",
+            *worth,
+            "",
+            "A LotoIA estuda todos os concursos da Lotofácil e manda os jogos prontos no WhatsApp. "
+            "Quando sai o resultado, ela confere e avisa os acertos.",
+            "",
+            "🎁 Teste grátis por 1 dia, sem cartão:",
+            TRIAL_LINK,
+            "",
+            f"Conheça: {OFFICIAL_LANDING_HOST}",
+            "_Loteria é sorte: resultados passados não garantem prêmios. Para maiores de 18 anos._",
+        ]
+    )
+
+
+def build_hits_report(
+    *, client_id: int, contest: int, db_path: Path = DEFAULT_DATABASE_PATH
+) -> HitsReport | None:
     """Acertos de todos os jogos do cliente no concurso; None sem resultado oficial ou sem jogos."""
     official = ContestRepository(db_path).get_official_history_contest(int(contest))
     numbers = parse_official_numbers(official or {})
@@ -67,8 +103,11 @@ def build_hits_report(*, client_id: int, contest: int, db_path: Path = DEFAULT_D
             .order_by(LotoiaClientGeneration.created_at, LotoiaClientGeneration.id)
             .all()
         ]
-    hits_by_order = [(when, [calculate_hits(game, numbers) for game in games]) for when, games in orders if games]
-    all_hits = [hits for _, order_hits in hits_by_order for hits in order_hits]
+    prizes = parse_contest_prizes((official or {}).get("metadata_json"))
+    hits_by_order = [
+        (when, [(len(game), calculate_hits(game, numbers)) for game in games]) for when, games in orders if games
+    ]
+    all_hits = [hits for _, order_hits in hits_by_order for _, hits in order_hits]
     if not all_hits:
         return None
 
@@ -81,24 +120,48 @@ def build_hits_report(*, client_id: int, contest: int, db_path: Path = DEFAULT_D
         "",
         "*Seus acertos:*",
     ]
+    won: list[float | None] = []
     for when, order_hits in hits_by_order:
         # Cada pedido chegou ao cliente numerado a partir do Jogo 01.
         if len(hits_by_order) > 1:
             lines.append(f"Pedido de {when:%d/%m às %H:%M}")
-        for index, hits in enumerate(order_hits, start=1):
-            lines.append(f"Jogo {index:02d}: {_hits_label(hits)}{' 🏆' if hits >= PRIZE_MIN_HITS else ''}")
+        for index, (size, hits) in enumerate(order_hits, start=1):
+            line = f"Jogo {index:02d}: {_hits_label(hits)}"
+            if hits >= PRIZE_MIN_HITS:
+                prize = card_prize(size, hits, prizes)
+                won.append(prize)
+                line += " 🏆" + (f" {format_brl(prize)}" if prize is not None else "")
+            lines.append(line)
     lines.append("")
 
     best = max(all_hits)
-    winners = sum(hits >= PRIZE_MIN_HITS for hits in all_hits)
-    if winners:
-        count = "1 jogo premiado" if winners == 1 else f"{winners} jogos premiados"
-        lines.append(f"🏆 Parabéns! Você teve {count}, e o melhor fez {_hits_label(best)}.")
-        lines.append("Se você apostou, confira o prêmio na lotérica ou no app Loterias Caixa.")
-    else:
+    if not won:
         lines.append(f"Seu melhor jogo fez {_hits_label(best)}. O prêmio começa em {PRIZE_MIN_HITS}.")
         lines.append("Não foi dessa vez, mas não desanime: cada concurso é uma nova chance! 💪")
-    return "\n".join(lines)
+        return HitsReport("\n".join(lines))
+
+    count = "1 jogo premiado" if len(won) == 1 else f"{len(won)} jogos premiados"
+    prize = total_prize(won)
+    lines.append(f"🎉 *Parabéns!* Você teve {count}, e o melhor fez {_hits_label(best)}!")
+    if prize is None:
+        lines.append("💰 O valor do prêmio ainda não foi divulgado.")
+    else:
+        lines.append(f"💰 *Valor do prêmio: {format_brl(prize)}*")
+    lines.append("Se você apostou, confira o prêmio na lotérica ou no app Loterias Caixa.")
+    lines.append("")
+    lines.append("📲 Conte aos amigos: é só encaminhar a próxima mensagem.")
+    return HitsReport(
+        "\n".join(lines), build_share_text(contest=int(contest), best_hits=best, prize=prize)
+    )
+
+
+def send_report(client: Any, phone: str, message: str, share_text: str | None) -> bool:
+    """Envia o aviso e, se houver, o texto para encaminhar. Só o aviso decide se deu certo."""
+    if not client.send_text(phone, message):
+        return False
+    if share_text and not client.send_text(phone, share_text):
+        logger.warning("RESULT_SHARE_TEXT_FAILED")
+    return True
 
 
 def _call_to_action(*, is_subscriber: bool) -> str:
@@ -179,7 +242,8 @@ def notify_contest_results(
             continue
         if summary["sent"] or summary["failed"]:
             time.sleep(SEND_PAUSE_SECONDS)
-        if client.send_text(item.phone, f"{report}\n\n{_call_to_action(is_subscriber=item.is_subscriber)}"):
+        message = f"{report.text}\n\n{_call_to_action(is_subscriber=item.is_subscriber)}"
+        if send_report(client, item.phone, message, report.share_text):
             summary["sent"] += 1
         else:
             release_notice(item.client_id, item.contest, db_path=db_path)

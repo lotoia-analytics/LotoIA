@@ -199,14 +199,14 @@ def test_history_shows_every_lot_and_its_situation(database) -> None:
     path, ids = database
     lots, checks = load_lot_cards(path), load_latest_checks(path)
 
-    rows = {r["Lote"]: r for r in history_rows(lots, checks, {ids["aberto"]})}
+    rows = {r["Lote"]: r for r in history_rows(lots, checks, {ids["aberto"]}, {})}
 
     assert [lot.lot_id for lot in lots] == sorted(ids.values(), reverse=True)
     assert rows[ids["antigo"]]["Situação"] == PRIZED
     assert rows[ids["antigo"]]["Premiados"] == "1 de 2"
     assert rows[ids["aberto"]]["Situação"] == WAITING
     assert rows[ids["aberto"]]["Concurso"] == 101
-    closed = {r["Lote"]: r for r in history_rows(lots, checks, set())}
+    closed = {r["Lote"]: r for r in history_rows(lots, checks, set(), {})}
     assert closed[ids["aberto"]]["Situação"] == OUTSIDE
 
 
@@ -214,9 +214,10 @@ def test_checked_lot_shows_only_the_prized_cards(database) -> None:
     path, ids = database
     lot = load_lot_cards(path, lot_ids=[ids["novo"]])[0]
 
-    rows = card_rows(lot, load_latest_checks(path)[ids["novo"]])
+    rows = card_rows(lot, load_latest_checks(path)[ids["novo"]], {11: 7.0})
 
     assert [(row["Cartão"], row["Acertos"]) for row in rows] == [(2, 11)]
+    assert rows[0]["Valor do prêmio"] == "R$ 7,00"
     assert rows[0]["Dezenas"].startswith("01 02 03")
 
 
@@ -224,17 +225,17 @@ def test_lot_without_prize_stays_in_the_history_and_lists_no_card() -> None:
     cards = tuple(islice(combinations(range(1, 26), 15), 2))
     lot = LotCards(1, datetime.now(UTC), 101, True, cards)
     check = LotCheck(1, 101, datetime.now(UTC), (10, 9))
-    [row] = history_rows([lot], {1: check}, set())
+    [row] = history_rows([lot], {1: check}, set(), {})
     assert row["Situação"] == NO_PRIZE
     assert row["Premiados"] == "0 de 2"
-    assert row["Melhor prêmio"] == "—"
-    assert card_rows(lot, check) == []
+    assert row["Melhor prêmio"] == row["Valor do prêmio"] == "—"
+    assert card_rows(lot, check, {}) == []
 
 
 def test_waiting_cards_have_no_hits() -> None:
     cards = tuple(islice(combinations(range(1, 26), 15), 2))
     lot = LotCards(1, datetime.now(UTC), 101, True, cards)
-    assert set(card_rows(lot, None)[0]) == {"Cartão", "Dezenas"}
+    assert set(card_rows(lot, None, {})[0]) == {"Cartão", "Dezenas"}
 
 
 def test_warns_before_checking_a_lot_whose_contest_was_not_drawn(database) -> None:

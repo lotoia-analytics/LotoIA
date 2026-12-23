@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 import streamlit as st
 
 from lotoia.operations.lot_cards import LotCards, LotCheck
 from lotoia.statistics.lot_report import PRIZE_HITS
+from lotoia.statistics.prize_value import card_prize, format_brl, total_prize
 
 MAX_CARDS_SHOWN = 10
 BAR_HEIGHT = 120
@@ -74,6 +75,20 @@ def result_headline(result: LatestResult | None) -> str:
     if result.prized_total == 1:
         return f"1 cartão premiado, com {best} acertos."
     return f"{result.prized_total} cartões premiados. O melhor fez {best} acertos."
+
+
+def prize_of(card: PrizedCard, prizes: Mapping[int, float]) -> float | None:
+    return card_prize(len(card.numbers), card.hits, prizes)
+
+
+def prize_line(result: LatestResult | None, prizes: Mapping[int, float]) -> str:
+    """Soma dos prêmios dos cartões premiados do concurso; vazio sem prêmio."""
+    if result is None or not result.prized:
+        return ""
+    total = total_prize(prize_of(card, prizes) for card in result.prized)
+    if total is None:
+        return "Valor do prêmio a divulgar."
+    return f"Valor do prêmio: {format_brl(total)}"
 
 
 def _count(cards: int) -> str:
@@ -147,7 +162,10 @@ def _bars(hits: dict[int, int]) -> str:
 
 
 def hero_html(
-    result: LatestResult | None, drawn: Sequence[int], latest_contest: int | None
+    result: LatestResult | None,
+    drawn: Sequence[int],
+    latest_contest: int | None,
+    prizes: Mapping[int, float],
 ) -> str:
     """Faixa azul do topo. Só recebe números, então não há texto a escapar."""
     lines = []
@@ -165,30 +183,37 @@ def hero_html(
         if result and result.prized_total
         else ""
     )
+    value = prize_line(result, prizes)
+    value_html = f'<div class="lotoia-hero-prize">{value}</div>' if value else ""
     return (
         '<div class="lotoia-hero"><div class="lotoia-hero-text">'
         + "".join(f"<p>{line}</p>" for line in lines)
         + f'<div class="lotoia-hero-title" role="heading" aria-level="1">'
-        f"{result_headline(result)}</div>"
+        f"{result_headline(result)}</div>{value_html}"
         f'<div class="lotoia-balls">{_balls(drawn, ())}</div></div>{chart}</div>'
     )
 
 
-def prized_cards_html(result: LatestResult, drawn: Collection[int]) -> str:
+def prized_cards_html(
+    result: LatestResult, drawn: Collection[int], prizes: Mapping[int, float]
+) -> str:
     return "".join(
         '<div class="lotoia-prized">'
         f"<strong>Lote {card.lot_id}, cartão {card.card}</strong>"
         f"<em>{card.hits} acertos</em>"
+        f'<span class="lotoia-prize">{format_brl(prize_of(card, prizes))}</span>'
         f'<div class="lotoia-balls">{_balls(card.numbers, drawn)}</div></div>'
         for card in result.prized[:MAX_CARDS_SHOWN]
     )
 
 
-def render_prized_cards(result: LatestResult | None, drawn: Collection[int]) -> None:
+def render_prized_cards(
+    result: LatestResult | None, drawn: Collection[int], prizes: Mapping[int, float]
+) -> None:
     if result is None or not result.prized:
         return
     st.markdown("### Cartões premiados")
-    st.markdown(prized_cards_html(result, drawn), unsafe_allow_html=True)
+    st.markdown(prized_cards_html(result, drawn, prizes), unsafe_allow_html=True)
     hidden = len(result.prized) - MAX_CARDS_SHOWN
     if hidden > 0:
         st.caption(f"Mais {hidden} no Histórico.")

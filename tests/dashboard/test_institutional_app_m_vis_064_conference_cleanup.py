@@ -118,6 +118,12 @@ def _build_results() -> list[dict]:
     ]
 
 
+@pytest.fixture(autouse=True)
+def _prizes(monkeypatch: pytest.MonkeyPatch) -> None:
+    prizes = {11: 7.0, 12: 14.0, 13: 35.0}
+    monkeypatch.setattr(admin_app, "cached_prizes", lambda _db_path, contests: dict.fromkeys(contests, prizes))
+
+
 def test_premium_results_only_show_generations_with_11_plus(monkeypatch: pytest.MonkeyPatch) -> None:
     recorder = _Recorder()
     monkeypatch.setattr(admin_app, "st", recorder)
@@ -145,6 +151,7 @@ def test_summary_distribution_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     assert recorder.metrics["Com 14 acertos"] == 0
     assert recorder.metrics["Com 15 acertos"] == 0
     assert recorder.metrics["Concurso"] == 3713
+    assert recorder.metrics["Valor do prêmio"] == "R$ 49,00"
 
 
 def test_premium_dataframes_only_contain_11_plus(monkeypatch: pytest.MonkeyPatch) -> None:
