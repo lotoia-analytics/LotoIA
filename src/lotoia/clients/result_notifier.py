@@ -23,6 +23,7 @@ from lotoia.clients.evolution_client import EvolutionApiClient
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
+    LotofacilOfficialHistory,
     LotoiaClient,
     LotoiaClientGeneration,
     LotoiaClientResultNotice,
@@ -37,6 +38,10 @@ PRIZE_MIN_HITS = 11
 # Pedidos mais antigos ficam de fora: evita avisos velhos e tentativas sem fim a um número inválido.
 NOTICE_WINDOW = timedelta(days=7)
 SEND_PAUSE_SECONDS = 2.0
+# As dezenas podem sair antes dos valores: o ganhador espera até isto para receber um aviso só.
+PRIZE_WAIT = timedelta(hours=1)
+# Quando cada resultado foi visto. A data do banco não basta: ela muda a cada nova gravação.
+_result_seen_at: dict[tuple[str, int], datetime] = {}
 
 
 @dataclass(frozen=True)
@@ -52,6 +57,7 @@ class HitsReport:
     text: str
     # Só para quem teve prêmio: propaganda pronta para encaminhar, em mensagem separada.
     share_text: str | None = None
+    prize_pending: bool = False
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -151,8 +157,22 @@ def build_hits_report(
     lines.append("")
     lines.append("📲 Conte aos amigos: é só encaminhar a próxima mensagem.")
     return HitsReport(
-        "\n".join(lines), build_share_text(contest=int(contest), best_hits=best, prize=prize)
+        "\n".join(lines),
+        build_share_text(contest=int(contest), best_hits=best, prize=prize),
+        prize_pending=prize is None,
     )
+
+
+def waits_for_prize(report: HitsReport, contest: int, *, db_path: Path, now: datetime) -> bool:
+    """Segura o aviso do ganhador enquanto o valor não sai, por até PRIZE_WAIT desde o resultado."""
+    if not report.prize_pending:
+        return False
+    key = (str(db_path), int(contest))
+    if key not in _result_seen_at:
+        with get_session(db_path) as session:
+            row = session.get(LotofacilOfficialHistory, int(contest))
+            _result_seen_at[key] = min(now, _as_utc(row.imported_at)) if row else now
+    return now - _result_seen_at[key] < PRIZE_WAIT
 
 
 def send_report(client: Any, phone: str, message: str, share_text: str | None) -> bool:
@@ -236,9 +256,12 @@ def notify_contest_results(
     """Envia os acertos de cada concurso já conferível a quem recebeu jogos e ainda não foi avisado."""
     summary = {"sent": 0, "failed": 0}
     client: Any = evolution_client or EvolutionApiClient()
-    for item in _pending_notices(db_path, now=now or datetime.now(UTC)):
+    current = now or datetime.now(UTC)
+    for item in _pending_notices(db_path, now=current):
         report = build_hits_report(client_id=item.client_id, contest=item.contest, db_path=db_path)
-        if report is None or not claim_notice(item.client_id, item.contest, db_path=db_path):
+        if report is None or waits_for_prize(report, item.contest, db_path=db_path, now=current):
+            continue
+        if not claim_notice(item.client_id, item.contest, db_path=db_path):
             continue
         if summary["sent"] or summary["failed"]:
             time.sleep(SEND_PAUSE_SECONDS)
