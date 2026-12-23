@@ -44,6 +44,10 @@ def db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "lotoia.db"
     create_database(path)
     _save_contest(path, 3860)
+    # O concurso alvo depende da hora do pedido; aqui o relógio dele fica parado.
+    monkeypatch.setattr(
+        "lotoia.clients.draw_schedule._now", lambda: datetime(2026, 12, 23, 12, tzinfo=UTC)
+    )
     monkeypatch.setattr(
         "lotoia.clients.whatsapp_service.generate_ranked_games",
         lambda *, total_games, **_: [{"numbers": list(range(1, 16))} for _ in range(total_games)],
@@ -107,6 +111,15 @@ def test_trial_delivers_five_then_five_more(db_path: Path) -> None:
     assert _say(db_path, "5x20D")[0]["error_code"] == "FORMAT_NOT_ALLOWED"
     assert len(_say(db_path, "5")[0]["games"]) == 5
     assert _say(db_path, "1")[0]["error_code"] == "DAILY_LIMIT_REACHED"
+
+
+def test_games_asked_after_the_draw_are_for_the_next_contest(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "lotoia.clients.draw_schedule._now", lambda: datetime(2026, 12, 24, 0, 30, tzinfo=UTC)
+    )
+    assert "concurso 3862" in _say(db_path, "TESTE LotoIA")[1][0]
 
 
 def test_repeated_request_does_not_restart_trial(db_path: Path) -> None:

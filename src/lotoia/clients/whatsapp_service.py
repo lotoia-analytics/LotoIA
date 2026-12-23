@@ -47,7 +47,7 @@ from lotoia.clients.interactive_menu import (
     set_awaiting_custom_quantity,
 )
 from lotoia.clients.message_parser import parse_whatsapp_message
-from lotoia.clients.conference_utils import resolve_next_target_contest
+from lotoia.clients.draw_schedule import resolve_open_contest
 from lotoia.clients.result_conference_service import ResultConferenceService, parse_contest_number
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.clients.repository import ClientRepository
@@ -602,7 +602,7 @@ def _execute_valid_generation(
     )
     log_formato = max(formato for formato, _ in targets)
     repository = ClientRepository(db_path)
-    concurso_alvo = resolve_next_target_contest(db_path)
+    concurso_alvo = resolve_open_contest(db_path)
     client_generation = repository.log_client_generation(
         client_id=int(client["id"]),
         phone=phone,

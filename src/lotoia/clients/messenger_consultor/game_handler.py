@@ -14,7 +14,7 @@ from lotoia.clients.interactive_menu import plan_generation_targets
 from lotoia.clients.messenger_consultor.menus import GERAR_CURIOSO_MESSAGE
 from lotoia.clients.repository import ClientRepository
 from lotoia.clients.whatsapp_service import GENERATION_ERROR_MESSAGE, format_games_whatsapp_message
-from lotoia.clients.conference_utils import resolve_next_target_contest
+from lotoia.clients.draw_schedule import resolve_open_contest
 from lotoia.clients.messenger_consultor.generation import generate_messenger_games
 from lotoia.database.database import DEFAULT_DATABASE_PATH, LotoiaClientGeneration, get_session
 
@@ -113,7 +113,7 @@ class MessengerGameHandler:
             db_path=self.db_path,
         )
         log_formato = max(formato for formato, _ in targets)
-        concurso_alvo = resolve_next_target_contest(self.db_path)
+        concurso_alvo = resolve_open_contest(self.db_path)
         client_generation = self.repository.log_client_generation(
             client_id=int(client["id"]),
             phone=str(client.get("phone") or self.repository.messenger_phone(psid)),

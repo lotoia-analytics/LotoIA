@@ -244,7 +244,7 @@ def test_cliente_ativo_gera_jogos_lei15_intacto(
         ],
     )
     monkeypatch.setattr(
-        "lotoia.clients.messenger_consultor.game_handler.resolve_next_target_contest",
+        "lotoia.clients.messenger_consultor.game_handler.resolve_open_contest",
         lambda db_path: 3710,
     )
     repository = ClientRepository(db_path)

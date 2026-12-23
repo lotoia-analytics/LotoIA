@@ -237,7 +237,7 @@ def test_existing_active_client_generates_games(
         ],
     )
     monkeypatch.setattr(
-        "lotoia.clients.messenger_consultor.game_handler.resolve_next_target_contest",
+        "lotoia.clients.messenger_consultor.game_handler.resolve_open_contest",
         lambda db_path: 3709,
     )
 
