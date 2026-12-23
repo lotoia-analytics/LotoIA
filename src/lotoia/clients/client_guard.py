@@ -8,7 +8,12 @@ from typing import Any
 from lotoia.clients.constants import OFFICIAL_LANDING_HOST, VALID_QUANTITIES
 from lotoia.clients.free_trial import TRIAL_ENDED_MESSAGE, TRIAL_GAMES_USED_MESSAGE, is_trial_client
 from lotoia.clients.interactive_menu import is_format_allowed_for_client
-from lotoia.clients.plan_entitlements import effective_formato_maximo, effective_formats_label, normalize_plan_key
+from lotoia.clients.plan_entitlements import (
+    effective_formato_maximo,
+    effective_formats_label,
+    normalize_plan_key,
+    only_15_released,
+)
 from lotoia.clients.repository import ClientRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
 
@@ -97,18 +102,24 @@ def validate_request(
     plan_name = normalize_plan_key(str(client.get("plan", "") or ""))
     plan_formats = effective_formats_label(client)
     if not is_format_allowed_for_client(resolved_formato, formato_maximo=formato_maximo):
-        trial_hint = ""
-        if plan_name == "completo" and formato_maximo <= 15 and int(formato or 15) > 15:
-            trial_hint = "\nApós 7 dias você libera 15D + 20D."
+        if is_trial:
+            format_message = "O teste grátis é só com jogos de 15 dezenas. Mande só a quantidade, por exemplo: 5"
+        elif only_15_released():
+            format_message = (
+                "No momento, o LotoIA gera só cartões de 15 dezenas.\n"
+                "Mande só a quantidade, por exemplo: *5*"
+            )
+        else:
+            format_message = (
+                f"Seu plano {plan_name} permite: {plan_formats}.\n"
+                f"O formato {resolved_formato}D não está incluído."
+            )
+            if plan_name == "completo" and formato_maximo <= 15:
+                format_message += "\nApós 7 dias você libera 15D + 20D."
         return ValidationResult(
             ok=False,
             error_code="FORMAT_NOT_ALLOWED",
-            message=(
-                "O teste grátis é só com jogos de 15 dezenas. Mande só a quantidade, por exemplo: 5"
-                if is_trial
-                else f"Seu plano {plan_name} permite: {plan_formats}.\n"
-                f"O formato {resolved_formato}D não está incluído.{trial_hint}"
-            ),
+            message=format_message,
             client=client,
             formato=resolved_formato,
             quantidade=quantidade,

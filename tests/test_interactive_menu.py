@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import pytest
+
 from lotoia.clients.interactive_menu import (
     allowed_formats_for_client,
     build_confirm_menu_bundle,
     build_quantity_menu_bundle,
     build_welcome_text,
     clear_awaiting_custom_quantity,
-    distribute_quantidade_across_formats,
     is_awaiting_custom_quantity,
     is_greeting,
     parse_custom_quantity,
@@ -14,6 +15,7 @@ from lotoia.clients.interactive_menu import (
     plan_generation_targets,
     set_awaiting_custom_quantity,
 )
+from lotoia.clients.message_parser import parse_whatsapp_message
 
 
 def test_build_quantity_menu_bundle_is_text_only() -> None:
@@ -25,40 +27,47 @@ def test_build_quantity_menu_bundle_is_text_only() -> None:
         }
     )
     assert bundle["text_only"] is True
-    assert "Digite sua quantidade" in bundle["text_fallback"]
+    assert "Quantos jogos você quer?" in bundle["text_fallback"]
     assert "Toque" not in bundle["text_fallback"]
 
 
-def test_build_welcome_text_is_clean() -> None:
-    text = build_welcome_text(
-        client_status={
-            "plan": "completo",
-            "formato_maximo_efetivo": 15,
-            "formatos_disponiveis": "15D (fase inicial — 7 dias)",
-            "dias_trial_restantes": 7,
-            "saldo_hoje": 30,
-        }
+def test_welcome_text_for_client_with_larger_cards() -> None:
+    text = build_welcome_text(client_status={"plan": "pro", "formato_maximo": 18, "saldo_hoje": 30})
+    assert text == (
+        "👋 Olá! Aqui é a *LotoIA*\n\n"
+        "Você tem *30 jogos* para pedir hoje.\n\n"
+        "*Quantos jogos você quer?*\n"
+        "Mande só o número: *5*, *10*, *20* ou *30*.\n"
+        "Os cartões vêm com 15 dezenas.\n\n"
+        "*Quer cartões de 18 dezenas?*\n"
+        "Mande a quantidade, um x e o tamanho. Exemplo: *5x18D*\n\n"
+        "Para ver seus acertos, digite *RESULTADO*."
     )
-    assert "LotoIA Completo" in text
-    assert "15D" in text
-    assert "Fase inicial" in text
-    assert "1015D" in text
 
 
-def test_build_welcome_text_for_full_phase() -> None:
+def test_welcome_text_in_first_days_only_offers_15() -> None:
     text = build_welcome_text(
-        client_status={
-            "plan": "completo",
-            "formato_maximo_efetivo": 20,
-            "formatos_disponiveis": "15D (7 dias) → 15D + 20D",
-            "dias_trial_restantes": 0,
-            "saldo_hoje": 30,
-        }
+        client_status={"plan": "completo", "formato_maximo_efetivo": 15, "dias_trial_restantes": 7, "saldo_hoje": 30}
     )
-    assert "15D + 20D" in text
-    assert "520D" in text
-    assert "1015D" in text
-    assert "Pro" not in text
+    assert "Os cartões vêm com 15 dezenas." in text
+    assert "Quer cartões" not in text
+
+
+@pytest.mark.parametrize("formato", [15, 16, 17, 18, 19, 20])
+@pytest.mark.parametrize("saldo", [1, 3, 5, 7, 12, 25, 30])
+def test_welcome_text_only_teaches_requests_the_bot_accepts(formato: int, saldo: int) -> None:
+    client_status = {"formato_maximo_efetivo": formato, "saldo_hoje": saldo}
+    text = build_welcome_text(client_status=client_status)
+    assert "R$" not in text
+    numbers = [part for part in text.split("*")[1::2] if part.isdigit()]
+    examples = [part for part in text.split("*")[1::2] if part.endswith("D")]
+    assert numbers
+    assert len(examples) == (1 if formato > 15 else 0)
+    for request in numbers + examples:
+        parsed = parse_whatsapp_message(request)
+        assert parsed is not None
+        assert parsed["quantidade"] <= saldo
+        assert parsed["formato"] == (formato if request in examples else None)
 
 
 def test_allowed_formats_for_client() -> None:
@@ -68,25 +77,19 @@ def test_allowed_formats_for_client() -> None:
     assert allowed_formats_for_client(None) == [15]
 
 
-def test_distribute_quantidade_across_formats() -> None:
-    assert distribute_quantidade_across_formats(5, [15]) == [(15, 5)]
-    assert distribute_quantidade_across_formats(5, [15, 18]) == [(15, 3), (18, 2)]
-    assert distribute_quantidade_across_formats(10, [15, 16]) == [(15, 5), (16, 5)]
+@pytest.mark.parametrize("formato_maximo", [15, 16, 18, 20])
+def test_quantity_alone_generates_only_15(formato_maximo: int) -> None:
+    assert plan_generation_targets(
+        {"quantidade": 10, "formato": None},
+        client_status={"formato_maximo": formato_maximo},
+    ) == [(15, 10)]
 
 
-def test_plan_generation_targets_splits_by_plan() -> None:
+def test_larger_cards_only_when_requested() -> None:
     assert plan_generation_targets(
-        {"quantidade": 5, "formato": None},
+        {"quantidade": 5, "formato": 18},
         client_status={"formato_maximo": 18},
-    ) == [(15, 3), (18, 2)]
-    assert plan_generation_targets(
-        {"quantidade": 5, "formato": 15},
-        client_status={"formato_maximo": 18},
-    ) == [(15, 5)]
-    assert plan_generation_targets(
-        {"quantidade": 4, "formato": None},
-        client_status={"formato_maximo": 16},
-    ) == [(15, 2), (16, 2)]
+    ) == [(18, 5)]
 
 
 def test_build_confirm_menu_bundle_has_gerar_jogos() -> None:

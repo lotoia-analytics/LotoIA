@@ -36,23 +36,12 @@ _GREETINGS = {
     "hi",
 }
 
-_PLAN_LABELS = {
-    DEFAULT_PLAN_ID: "Completo",
-    **{plan_id: plan_id.capitalize() for plan_id in LEGACY_PLANS},
-}
-
-
 def _available_quantities(*, saldo_hoje: int) -> list[int]:
     return [
         quantidade
         for quantidade in MENU_QUANTITIES
         if quantidade in VALID_QUANTITIES and quantidade <= saldo_hoje
     ]
-
-
-def _plan_label(plan: str) -> str:
-    key = str(plan or DEFAULT_PLAN_ID).strip().lower()
-    return _PLAN_LABELS.get(key, key.capitalize())
 
 
 def _client_formato_maximo(client_status: dict[str, Any] | None) -> int:
@@ -104,99 +93,54 @@ def is_format_allowed_for_client(formato: int, *, formato_maximo: int) -> bool:
     return int(formato) in {15, int(formato_maximo)}
 
 
-def distribute_quantidade_across_formats(quantidade: int, formats: list[int]) -> list[tuple[int, int]]:
-    if not formats:
-        return [(15, quantidade)]
-    if len(formats) == 1:
-        return [(int(formats[0]), quantidade)]
-    first_format, second_format = int(formats[0]), int(formats[1])
-    first_count = (quantidade + 1) // 2
-    second_count = quantidade // 2
-    targets: list[tuple[int, int]] = []
-    if first_count > 0:
-        targets.append((first_format, first_count))
-    if second_count > 0:
-        targets.append((second_format, second_count))
-    return targets
-
-
 def plan_generation_targets(
     parsed: dict[str, Any],
     *,
     client_status: dict[str, Any] | None,
 ) -> list[tuple[int, int]]:
-    quantidade = int(parsed["quantidade"])
-    if parsed.get("formato") is not None:
-        return [(int(parsed["formato"]), quantidade)]
-    return distribute_quantidade_across_formats(
-        quantidade,
-        allowed_formats_for_client(client_status),
-    )
+    """Só a quantidade gera cartões de 15 dezenas; os maiores saem apenas quando pedidos."""
+    formato = parsed.get("formato")
+    return [(15 if formato is None else int(formato), int(parsed["quantidade"]))]
 
 
-def _welcome_plan_title(client_status: dict[str, Any]) -> str:
-    return "LotoIA Completo"
-
-
-def _build_generation_examples(*, formato_maximo: int, trial_days: int) -> str:
-    lines = [
-        "Como pedir:",
-        "• 5, 10 ou 20",
-        "• 1015D ou 10x15D → 10 jogos 15D",
-    ]
-    if trial_days > 0 or formato_maximo <= 15:
-        lines.append("• 515D ou 5x15D → 5 jogos 15D")
-    else:
-        lines.extend(
-            [
-                f"• 520D ou 5x{formato_maximo}D → 5 jogos {formato_maximo}D",
-                f"• Só a quantidade → metade 15D + metade {formato_maximo}D",
-            ]
-        )
-    return "\n".join(lines)
-
-
-def _build_phase_summary(*, formato_maximo: int, formats: str, trial_days: int) -> str:
-    if trial_days > 0:
-        return (
-            f"📌 Fase inicial — {trial_days} dia(s) restante(s)\n"
-            "Formatos: 15D (30 jogos/dia)\n"
-            "Depois libera 15D + 20D."
-        )
-    if formato_maximo > 15:
-        return f"Formatos: {formats}\nAté 30 jogos por dia."
-    return f"Formatos: {formats}\nAté 30 jogos por dia."
+def _quantity_hint(saldo_hoje: int) -> str:
+    quantities = [f"*{quantidade}*" for quantidade in _available_quantities(saldo_hoje=saldo_hoje)]
+    if not quantities:
+        return "*1*" if saldo_hoje == 1 else f"de *1* a *{saldo_hoje}*"
+    if len(quantities) == 1:
+        return f"até *{saldo_hoje}*"
+    return f"{', '.join(quantities[:-1])} ou {quantities[-1]}"
 
 
 def build_welcome_text(*, client_status: dict[str, Any]) -> str:
-    formato_maximo = _client_formato_maximo(client_status)
-    formats = str(client_status.get("formatos_disponiveis") or plan_formats_label(DEFAULT_PLAN_ID))
     saldo_hoje = int(client_status.get("saldo_hoje", 0) or 0)
-    trial_days = int(client_status.get("dias_trial_restantes", 0) or 0)
-    title = _welcome_plan_title(client_status)
-    phase_summary = _build_phase_summary(
-        formato_maximo=formato_maximo,
-        formats=formats,
-        trial_days=trial_days,
-    )
-    examples = _build_generation_examples(formato_maximo=formato_maximo, trial_days=trial_days)
-    return (
-        f"👋 Olá! *{title}*\n\n"
-        f"Saldo hoje: {saldo_hoje} jogos\n\n"
-        f"{phase_summary}\n\n"
-        f"{examples}\n\n"
-        "Digite sua quantidade 👇"
-    )
+    formato_maior = allowed_formats_for_client(client_status)[-1]
+    saldo_label = "1 jogo" if saldo_hoje == 1 else f"{saldo_hoje} jogos"
+    blocks = [
+        "👋 Olá! Aqui é a *LotoIA*",
+        f"Você tem *{saldo_label}* para pedir hoje.",
+        "*Quantos jogos você quer?*\n"
+        f"Mande só o número: {_quantity_hint(saldo_hoje)}.\n"
+        "Os cartões vêm com 15 dezenas.",
+    ]
+    if formato_maior > 15:
+        blocks.append(
+            f"*Quer cartões de {formato_maior} dezenas?*\n"
+            "Mande a quantidade, um x e o tamanho. "
+            f"Exemplo: *{min(5, saldo_hoje)}x{formato_maior}D*"
+        )
+    blocks.append("Para ver seus acertos, digite *RESULTADO*.")
+    return "\n\n".join(blocks)
 
 
 def build_welcome_text_from_options(*, button_options: list[tuple[str, str]]) -> str:
     labels = " · ".join(label for label, _ in button_options[:3])
     return (
-        "👋 *Olá! LotoIA Completo*\n\n"
+        "👋 Olá! Aqui é a *LotoIA*\n\n"
         "Até 30 jogos por dia no WhatsApp.\n\n"
         "*Quantos jogos quer gerar?*\n\n"
         f"Opções: {labels}\n\n"
-        "Toque nos botões abaixo ou digite, ex.: 1015D"
+        "Toque nos botões abaixo ou digite, ex.: 10"
     )
 
 
@@ -236,7 +180,7 @@ def build_quantity_menu_bundle(*, client_status: dict[str, Any]) -> dict[str, An
         return {
             "text_only": True,
             "text_fallback": (
-                "👋 Olá! *LotoIA Completo*\n\n"
+                "👋 Olá! Aqui é a *LotoIA*\n\n"
                 "Você já usou os 30 jogos de hoje.\n"
                 "Volte amanhã às 00h para gerar novos cartões."
             ),
@@ -267,7 +211,7 @@ def build_confirm_menu_bundle(*, quantidade: int, client_status: dict[str, Any])
     formato_maximo = _client_formato_maximo(client_status)
     description = (
         f"✅ *{quantidade} jogos* selecionados.\n"
-        f"LotoIA Completo — até {formato_maximo}D\n\n"
+        f"Cartões de até {formato_maximo} dezenas\n\n"
         "Toque em *Gerar Jogos* para criar seus cartões."
     )
     button_options: list[tuple[str, str]] = [("Gerar Jogos", f"gen:{quantidade}:15")]
@@ -287,7 +231,7 @@ def build_confirm_menu_bundle(*, quantidade: int, client_status: dict[str, Any])
         button_options=button_options,
         list_rows=rows,
         list_button_text="Gerar Jogos",
-        footer="LotoIA Completo",
+        footer="LotoIA",
     )
 
 

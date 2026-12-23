@@ -283,7 +283,7 @@ def test_whatsapp_webhook_replies_to_ola_with_menu_text(isolated_db: Path) -> No
     assert body["status"] == "menu"
     assert body.get("delivered") is True
     assert _FAKE_EVOLUTION is not None
-    assert any("Plano" in text and "Quantos jogos quer gerar?" in text for _, text in _FAKE_EVOLUTION.sent_texts)
+    assert any("Quantos jogos você quer?" in text and "15 dezenas" in text for _, text in _FAKE_EVOLUTION.sent_texts)
 
 
 def test_whatsapp_webhook_resultado_pede_numero_concurso(isolated_db: Path) -> None:
@@ -364,7 +364,7 @@ def test_whatsapp_webhook_sends_quantity_menu_for_registered_client(isolated_db:
     assert body.get("delivered") is True
     assert _FAKE_EVOLUTION is not None
     assert len(_FAKE_EVOLUTION.sent_menu_bundles) == 1
-    assert any("Digite: 5, 10, 20" in text for _, text in _FAKE_EVOLUTION.sent_texts)
+    assert any("*5*, *10*, *20* ou *30*" in text for _, text in _FAKE_EVOLUTION.sent_texts)
 
 
 def test_whatsapp_webhook_prompts_custom_quantity(isolated_db: Path) -> None:
@@ -423,8 +423,8 @@ def test_whatsapp_webhook_generates_games_from_typed_quantity(isolated_db: Path)
     assert body["formato"] == 15
 
 
-def test_whatsapp_webhook_generates_pro_games_at_plan_format(isolated_db: Path) -> None:
-    _request("POST", "/client/activate", {"phone": "5511999999999", "plan": "completo", "valor_pago": 12.90})
+def test_whatsapp_webhook_quantity_alone_generates_only_15(isolated_db: Path) -> None:
+    _activate_post_trial(isolated_db)
     status_code, body = _request(
         "POST",
         "/whatsapp/webhook",
@@ -443,9 +443,8 @@ def test_whatsapp_webhook_generates_pro_games_at_plan_format(isolated_db: Path) 
     assert status_code == 200
     assert body["status"] == "ok"
     assert body["quantidade"] == 5
-    assert body["formato"] is None
-    assert body["formatos"] == [15, 18]
-    assert body["targets"] == [{"formato": 15, "quantidade": 3}, {"formato": 18, "quantidade": 2}]
+    assert body["targets"] == [{"formato": 15, "quantidade": 5}]
+    assert [len(game["numbers"]) for game in body["games"]] == [15] * 5
 
 
 def test_whatsapp_webhook_generates_games_after_quantity_button(isolated_db: Path) -> None:
@@ -516,7 +515,7 @@ def test_whatsapp_webhook_generates_games_from_shorthand_format(isolated_db: Pat
     _activate_post_trial(isolated_db)
     for message, quantidade, formato in (
         ("2x15D", 2, 15),
-        ("01 20D", 1, 20),
+        ("01 15D", 1, 15),
     ):
         status_code, body = _request(
             "POST",
@@ -532,6 +531,25 @@ def test_whatsapp_webhook_generates_games_from_shorthand_format(isolated_db: Pat
         assert body["status"] == "ok"
         assert body["quantidade"] == quantidade
         assert body["formato"] == formato
+
+
+def test_whatsapp_webhook_explains_that_larger_cards_are_off(isolated_db: Path) -> None:
+    _activate_post_trial(isolated_db)
+    for message in ("5x18D", "520D"):
+        _, body = _request(
+            "POST",
+            "/whatsapp/webhook",
+            {
+                "data": {
+                    "key": {"remoteJid": "5511999999999@s.whatsapp.net", "id": f"msg-{message}"},
+                    "message": {"conversation": message},
+                }
+            },
+        )
+        assert body["error_code"] == "FORMAT_NOT_ALLOWED"
+        assert body["delivered"] is True
+    assert _FAKE_EVOLUTION is not None
+    assert all("só cartões de 15 dezenas" in text for _, text in _FAKE_EVOLUTION.sent_texts)
 
 
 def test_whatsapp_webhook_idempotency(isolated_db: Path) -> None:
