@@ -1,6 +1,6 @@
 import { html, useState } from '../vendor/htm-preact.js';
 import { cards, day, downloadCsv, go, lotText, money, plural, two, useApi } from '../core.js';
-import { Chips, Load, Numbers, Select } from '../ui.js';
+import { Big, Chips, Load, Numbers, Select } from '../ui.js';
 
 const SITUATIONS = { premiado: ['Premiado', 'good'], sem_premio: ['Sem prêmio', 'muted'], a_conferir: ['A conferir', 'warn'], fora: ['Fora da conferência', 'muted'] };
 const SHOWN = 30;
@@ -25,6 +25,17 @@ const Detail = ({ id }) => {
   }}<//></section>`;
 };
 
+const Totals = ({ lots }) => {
+  const prized = lots.filter((lot) => lot.prized > 0);
+  const checked = lots.filter((lot) => lot.situation === 'premiado' || lot.situation === 'sem_premio');
+  return html`<section class="box row" style="gap: 20px 48px">
+    <${Big} value=${lots.length}>${lots.length === 1 ? 'lote' : 'lotes'}<//>
+    <${Big} value=${`${prized.length} de ${checked.length}`}>lotes conferidos com prêmio<//>
+    <${Big} value=${prized.reduce((sum, lot) => sum + lot.prized, 0)}>cartões premiados<//>
+    <${Big} value=${prized.length ? Math.max(...prized.map((lot) => lot.best)) : '—'}>acertos no melhor cartão<//>
+  </section>`;
+};
+
 function Lots({ lots, picked }) {
   const [status, setStatus] = useState('todos');
   const [size, setSize] = useState('0');
@@ -36,6 +47,7 @@ function Lots({ lots, picked }) {
   const sizes = [...new Set(lots.map((lot) => lot.size))].sort((a, b) => a - b);
   const table = () => downloadCsv('lotes', ['Lote', 'Data', 'Cartões', 'Dezenas', 'Concurso', 'Situação', 'Premiados', 'Melhor', 'Prêmio'], rows.map((lot) => [lot.id, day(lot.date), lot.cards, lot.size, lot.contest, SITUATIONS[lot.situation][0], lot.prized, lot.best, lot.prized ? money(lot.value) : '']));
   return html`
+    <${Totals} lots=${lots} />
     <div class="row" style="gap: 12px 24px; align-items: flex-end">
       <${Chips} label="Situação" options=${[['todos', 'Todos'], ...Object.entries(SITUATIONS).filter(([key]) => lots.some((lot) => lot.situation === key)).map(([key, [name]]) => [key, name])]} value=${status} onPick=${pick(setStatus)} />
       ${sizes.length > 1 && html`<${Select} id="hsize" label="Tamanho" options=${[['0', 'Qualquer'], ...sizes.map((n) => [n, `${n} dezenas`])]} value=${size} onPick=${pick(setSize)} />`}
@@ -46,7 +58,7 @@ function Lots({ lots, picked }) {
       <section class="box stack" style="flex: 1 1 340px; gap: 4px; padding: 14px">
         ${rows.slice(0, shown).map((lot) => html`<button key=${lot.id} type="button" class="pick ${lot === current ? 'on' : ''}" aria-pressed=${String(lot === current)} onClick=${() => go('historico', lot.id)}>
           <span style="flex: 1 1 150px"><strong>Lote ${lot.id}</strong><br /><span class="muted small">${cards(lot.cards)} de ${lot.size}${lot.contest ? `, concurso ${lot.contest}` : ''}</span></span>
-          <span class=${SITUATIONS[lot.situation][1]} style="font-weight: 600">${situation(lot)}</span>
+          <span style="text-align: right; margin-left: auto"><strong class=${SITUATIONS[lot.situation][1]}>${situation(lot)}</strong>${lot.prized > 0 && html`<br /><span class="muted small">melhor ${lot.best}, ${money(lot.value)}</span>`}</span>
         </button>`)}
         ${shown < rows.length && html`<button type="button" class="btn soft" onClick=${() => setShown((n) => n + SHOWN)}>Ver mais lotes</button>`}
         ${!rows.length && html`<p class="muted" style="padding: 14px">Nenhum lote com esses filtros.</p>`}
