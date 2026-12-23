@@ -53,7 +53,7 @@ class FreemiumGuard:
             "🔒 Você usou suas 3 conferências gratuitas.\n\n"
             "Para conferências ilimitadas + geração de jogos:\n\n"
             f"👉 {OFFICIAL_LANDING_URL}\n"
-            f"Plano Completo — {PLAN_PRICE_LABEL} 🎯"
+            f"Plano LotoIA — {PLAN_PRICE_LABEL} 🎯"
         )
 
     def is_active_client(self, psid: str, client: dict | None) -> bool:

@@ -34,6 +34,10 @@ LEGACY_PLAN_ALIASES: dict[str, str] = {
 VALID_QUANTITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30]
 DAILY_LIMIT = 30
 
+# Por enquanto todos os clientes recebem só cartões de 15 dezenas, inclusive nos planos antigos.
+# Para voltar a liberar os maiores conforme o plano de cada um, use 20.
+MAX_CLIENT_FORMATO = 15
+
 # Teste grátis pelo WhatsApp: fica fora de PLANS para nunca ser vendido nem ativado por pagamento.
 TRIAL_PLAN_ID = "teste"
 TRIAL_HOURS = 24
