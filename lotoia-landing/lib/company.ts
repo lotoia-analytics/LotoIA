@@ -16,7 +16,7 @@ export const COMPANY = {
   supportWhatsapp: "5565996694266",
   supportWhatsappDisplay: "(65) 99669-4266",
   // Número conectado ao bot: é para ele que o botão do teste grátis abre a conversa.
-  botWhatsapp: "5565996694266",
+  botWhatsapp: "5566992358330",
   refundPolicyDays: 7,
   pixActivationMinutes: 10,
 } as const;
