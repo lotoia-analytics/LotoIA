@@ -5,7 +5,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from lotoia.clients.constants import DAILY_LIMIT, OFFICIAL_LANDING_HOST, VALID_QUANTITIES
+from lotoia.clients.constants import OFFICIAL_LANDING_HOST, VALID_QUANTITIES
+from lotoia.clients.free_trial import TRIAL_ENDED_MESSAGE, TRIAL_GAMES_USED_MESSAGE, is_trial_client
 from lotoia.clients.interactive_menu import is_format_allowed_for_client
 from lotoia.clients.plan_entitlements import effective_formato_maximo, effective_formats_label, normalize_plan_key
 from lotoia.clients.repository import ClientRepository
@@ -53,7 +54,12 @@ def validate_request(
         )
 
     status = str(client.get("status", "") or "").strip().lower()
+    is_trial = is_trial_client(client)
     if status != "ativo":
+        if is_trial:
+            return ValidationResult(
+                ok=False, error_code="TRIAL_ENDED", message=TRIAL_ENDED_MESSAGE, client=client
+            )
         if status == "bloqueado":
             return ValidationResult(
                 ok=False,
@@ -72,7 +78,8 @@ def validate_request(
         )
 
     expiration = client.get("data_expiracao")
-    if isinstance(expiration, datetime):
+    # O teste grátis dura até sair o resultado; quem o encerra é close_finished_trials.
+    if isinstance(expiration, datetime) and not is_trial:
         expiration_utc = expiration if expiration.tzinfo else expiration.replace(tzinfo=UTC)
         if expiration_utc <= datetime.now(UTC):
             return ValidationResult(
@@ -97,7 +104,9 @@ def validate_request(
             ok=False,
             error_code="FORMAT_NOT_ALLOWED",
             message=(
-                f"Seu plano {plan_name} permite: {plan_formats}.\n"
+                "O teste grátis é só com jogos de 15 dezenas. Mande só a quantidade, por exemplo: 5"
+                if is_trial
+                else f"Seu plano {plan_name} permite: {plan_formats}.\n"
                 f"O formato {resolved_formato}D não está incluído.{trial_hint}"
             ),
             client=client,
@@ -118,13 +127,12 @@ def validate_request(
             quantidade=quantidade,
         )
 
-    jogos_hoje = repository.get_daily_jogos_count(int(client["id"]))
-    restante = max(DAILY_LIMIT - jogos_hoje, 0)
+    restante = repository.get_remaining_games(client)
     if restante <= 0:
         return ValidationResult(
             ok=False,
             error_code="DAILY_LIMIT_REACHED",
-            message=(
+            message=TRIAL_GAMES_USED_MESSAGE if is_trial else (
                 "Limite diário atingido (30 jogos).\n"
                 f"Você tem {restante} jogos disponíveis hoje.\n"
                 "Renova amanhã às 00h."
@@ -140,7 +148,7 @@ def validate_request(
             ok=False,
             error_code="DAILY_LIMIT_PARTIAL",
             message=(
-                f"Você tem {restante} jogos disponíveis hoje.\n"
+                f"Você tem {restante} jogos disponíveis {'no teste' if is_trial else 'hoje'}.\n"
                 f"Peça até {restante} jogos."
             ),
             client=client,

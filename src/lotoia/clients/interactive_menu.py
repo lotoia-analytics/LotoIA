@@ -13,7 +13,8 @@ HELP_MESSAGE = "Quantos jogos você quer gerar hoje?"
 
 UNREGISTERED_MESSAGE = (
     "Número não cadastrado.\n"
-    f"Acesse {OFFICIAL_LANDING_HOST} para assinar."
+    f"Acesse {OFFICIAL_LANDING_HOST} para assinar.\n\n"
+    "Quer testar grátis por 1 dia? Responda *TESTE LotoIA*."
 )
 
 _PENDING_QUANTITY: dict[str, int] = {}

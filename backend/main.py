@@ -1,3 +1,7 @@
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request
 
 from lotoia_runtime import ensure_src_layout
@@ -5,6 +9,7 @@ from lotoia_runtime import ensure_src_layout
 ensure_src_layout()
 
 from lotoia.clients.deploy_info import build_deploy_info
+from lotoia.clients.free_trial import start_trial_closer  # noqa: E402
 from lotoia.config import settings  # noqa: E402
 from lotoia.data.loader import DEFAULT_HISTORY_PATH, load_draws_csv  # noqa: E402
 from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
@@ -27,10 +32,20 @@ from backend.lotoia_chat import router as lotoia_chat_router  # noqa: E402
 from backend.messenger_webhook import router as messenger_router  # noqa: E402
 from backend.whatsapp import router as whatsapp_router  # noqa: E402
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    stop = threading.Event()
+    start_trial_closer(stop)
+    yield
+    stop.set()
+
+
 app = FastAPI(
     title=settings.app_name,
     description="API para analises estatisticas da LOTOFACIL.",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.include_router(lotoia_chat_router)

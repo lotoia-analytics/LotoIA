@@ -1,3 +1,4 @@
+import { TrialButton } from "@/components/TrialButton";
 import { PLANS, type PlanId } from "@/lib/plans";
 
 type PlansProps = {
@@ -43,6 +44,7 @@ export function Plans({ onSelectPlan }: PlansProps) {
             >
               Assinar
             </button>
+            <TrialButton className="mt-3 !py-3 !text-sm" />
           </article>
         </div>
       </div>
