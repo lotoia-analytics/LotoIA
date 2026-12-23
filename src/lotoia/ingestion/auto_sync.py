@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -73,9 +74,16 @@ class ResultAutoSync:
 
 
 def start_result_auto_sync(
-    stop: threading.Event, *, db_path: Path = DEFAULT_DATABASE_PATH
+    stop: threading.Event,
+    *,
+    db_path: Path = DEFAULT_DATABASE_PATH,
+    after_check: Callable[[Path], None] | None = None,
 ) -> threading.Thread | None:
-    """Liga a busca em segundo plano. Só roda com PostgreSQL, a base oficial."""
+    """Liga a busca em segundo plano. Só roda com PostgreSQL, a base oficial.
+
+    after_check roda depois de toda verificação, mesmo sem concurso novo: o resultado também
+    pode ter sido gravado por outro caminho, como o GitHub Actions.
+    """
     if ContestRepository(db_path).backend == "sqlite":
         return None
 
@@ -89,6 +97,11 @@ def start_result_auto_sync(
                 auto_sync.tick()
             except Exception as exc:  # noqa: BLE001 - a rotina não pode parar
                 logger.exception("RESULT_AUTO_SYNC_ERROR error=%s", exc)
+            if after_check is not None:
+                try:
+                    after_check(db_path)
+                except Exception as exc:  # noqa: BLE001 - a rotina não pode parar
+                    logger.exception("RESULT_AFTER_CHECK_ERROR error=%s", exc)
             if stop.wait(CHECK_INTERVAL_SECONDS):
                 return
 

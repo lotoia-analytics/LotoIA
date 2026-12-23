@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,8 +16,7 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 
 from lotoia.clients.constants import (
-    OFFICIAL_LANDING_HOST,
-    PLAN_PRICE_LABEL,
+    SUBSCRIBE_LINE,
     TRIAL_FIRST_DELIVERY,
     TRIAL_GAMES_TOTAL,
     TRIAL_HOURS,
@@ -28,11 +26,17 @@ from lotoia.clients.evolution_client import EvolutionApiClient
 from lotoia.clients.official_result_sync import get_latest_official_contest, sync_latest_official_results
 from lotoia.clients.phone_utils import canonical_brazil_phone
 from lotoia.clients.repository import ClientRepository
-from lotoia.clients.result_conference_service import build_result_conference_message
+from lotoia.clients.result_notifier import (
+    build_hits_report,
+    claim_notice,
+    notify_contest_results,
+    release_notice,
+)
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
     LotoiaClient,
     LotoiaClientGeneration,
+    create_database,
     get_session,
 )
 
@@ -40,7 +44,6 @@ logger = logging.getLogger(__name__)
 
 # Sem resultado oficial por tanto tempo, o teste encerra mesmo assim.
 RESULT_WAIT_LIMIT = timedelta(days=5)
-CLOSE_INTERVAL_SECONDS = 15 * 60
 
 # Frase fechada de propósito: o número do bot também recebe conversas pessoais.
 _TRIAL_REQUEST = re.compile(
@@ -49,7 +52,6 @@ _TRIAL_REQUEST = re.compile(
     re.IGNORECASE,
 )
 
-SUBSCRIBE_LINE = f"Assine por {PLAN_PRICE_LABEL} em https://{OFFICIAL_LANDING_HOST}"
 TRIAL_UNAVAILABLE_MESSAGE = (
     "Este número já usou o teste grátis ou já teve um plano da LotoIA.\n\n"
     f"{SUBSCRIBE_LINE}"
@@ -212,34 +214,32 @@ def close_finished_trials(
             continue
         if not _set_status(db_path, client_id, current="ativo", new="expirado"):
             continue
-        parts = [
-            build_result_conference_message(contest_number=contest, client_id=client_id, db_path=db_path)
+        # Só entram aqui os concursos cujos acertos ainda não foram enviados.
+        reports = {
+            contest: report
             for contest in available
-        ]
-        message = "\n\n".join([*parts, TRIAL_ENDED_MESSAGE])
+            if (report := build_hits_report(client_id=client_id, contest=contest, db_path=db_path))
+            and claim_notice(client_id, contest, db_path=db_path)
+        }
+        message = "\n\n".join([*reports.values(), TRIAL_ENDED_MESSAGE])
         if client.send_text(phone, message):
             summary["closed"] += 1
         else:
+            for contest in reports:
+                release_notice(client_id, contest, db_path=db_path)
             _set_status(db_path, client_id, current="expirado", new="ativo")
             summary["failed"] += 1
     logger.info("TRIAL_CLOSE %s", summary)
     return summary
 
 
-def start_trial_closer(
-    stop: threading.Event, *, db_path: Path = DEFAULT_DATABASE_PATH
-) -> threading.Thread | None:
-    """Verifica os testes vencidos em segundo plano enquanto a API estiver no ar."""
+def deliver_client_results(db_path: Path = DEFAULT_DATABASE_PATH) -> None:
+    """Encerra os testes vencidos e envia os acertos; o encerramento vem antes para sair numa mensagem só."""
     if not EvolutionApiClient().is_configured:
-        return None
-
-    def _loop() -> None:
-        while not stop.wait(CLOSE_INTERVAL_SECONDS):
-            try:
-                close_finished_trials(db_path=db_path)
-            except Exception as exc:  # noqa: BLE001 - a rotina não pode parar
-                logger.exception("TRIAL_CLOSE_ERROR error=%s", exc)
-
-    thread = threading.Thread(target=_loop, name="trial-closer", daemon=True)
-    thread.start()
-    return thread
+        return
+    create_database(db_path)
+    for step in (close_finished_trials, notify_contest_results):
+        try:
+            step(db_path=db_path)
+        except Exception as exc:  # noqa: BLE001 - uma etapa não pode impedir a outra
+            logger.exception("CLIENT_RESULTS_ERROR step=%s error=%s", step.__name__, exc)

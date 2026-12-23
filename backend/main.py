@@ -9,7 +9,7 @@ from lotoia_runtime import ensure_src_layout
 ensure_src_layout()
 
 from lotoia.clients.deploy_info import build_deploy_info
-from lotoia.clients.free_trial import start_trial_closer  # noqa: E402
+from lotoia.clients.free_trial import deliver_client_results  # noqa: E402
 from lotoia.config import settings  # noqa: E402
 from lotoia.data.loader import DEFAULT_HISTORY_PATH, load_draws_csv  # noqa: E402
 from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
@@ -37,8 +37,7 @@ from backend.whatsapp import router as whatsapp_router  # noqa: E402
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     stop = threading.Event()
-    start_trial_closer(stop)
-    start_result_auto_sync(stop)
+    start_result_auto_sync(stop, after_check=deliver_client_results)
     yield
     stop.set()
 

@@ -351,6 +351,24 @@ class LotoiaClientConferenceResult(Base):
     )
 
 
+class LotoiaClientResultNotice(Base):
+    """Aviso de resultado enviado: um por cliente e concurso."""
+
+    __tablename__ = "lotoia_client_result_notices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("lotoia_clients.id"), nullable=False)
+    contest_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    __table_args__ = (
+        UniqueConstraint("client_id", "contest_number", name="uq_lotoia_client_result_notice"),
+    )
+
+
 class InstitutionalUser(Base):
     __tablename__ = "institutional_users"
 

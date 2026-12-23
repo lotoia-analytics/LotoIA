@@ -147,7 +147,7 @@ def test_trial_closes_after_24h_only_with_the_result(db_path: Path) -> None:
 
     summary, sent = _close(db_path, hours=25)
     assert summary["closed"] == 1
-    assert "15 pontos" in sent[0]
+    assert "Jogo 01: 15 acertos 🏆" in sent[0]
     assert "R$12,90 por mês em https://www.lotoia.chat" in sent[0]
     assert _close(db_path, hours=26) == ({"closed": 0, "waiting_result": 0, "failed": 0}, [])
 
