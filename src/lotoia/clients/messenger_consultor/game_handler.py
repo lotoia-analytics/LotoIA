@@ -54,7 +54,7 @@ class MessengerGameHandler:
             return {
                 "status": "prompt",
                 "psid": psid,
-                "message": "🎯 Informe quantos jogos gerar. Ex.: 3 | 5x15D | 2x18D",
+                "message": "🎯 Informe quantos jogos gerar. Ex.: 3 ou 5x15D",
             }
 
         quantidade = int(parsed["quantidade"])

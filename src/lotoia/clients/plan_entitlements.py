@@ -3,7 +3,13 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any, Mapping
 
-from lotoia.clients.constants import DEFAULT_PLAN_ID, LEGACY_PLAN_ALIASES, LEGACY_PLANS, PLANS
+from lotoia.clients.constants import (
+    DEFAULT_PLAN_ID,
+    LEGACY_PLAN_ALIASES,
+    LEGACY_PLANS,
+    MAX_CLIENT_FORMATO,
+    PLANS,
+)
 
 
 def normalize_plan_key(plan: str | None) -> str:
@@ -69,7 +75,15 @@ def trial_days_remaining(client: Mapping[str, Any]) -> int:
     return max(trial_days - days_since_start(client), 0)
 
 
+def only_15_released() -> bool:
+    return MAX_CLIENT_FORMATO <= 15
+
+
 def effective_formato_maximo(client: Mapping[str, Any]) -> int:
+    return min(_plan_formato_maximo(client), MAX_CLIENT_FORMATO)
+
+
+def _plan_formato_maximo(client: Mapping[str, Any]) -> int:
     plan_key = normalize_plan_key(str(client.get("plan") or ""))
     if plan_key == DEFAULT_PLAN_ID:
         plan_config = PLANS[DEFAULT_PLAN_ID]
@@ -82,6 +96,8 @@ def effective_formato_maximo(client: Mapping[str, Any]) -> int:
 
 
 def effective_formats_label(client: Mapping[str, Any]) -> str:
+    if only_15_released():
+        return "15D"
     plan_key = normalize_plan_key(str(client.get("plan") or ""))
     if plan_key == DEFAULT_PLAN_ID:
         if is_trial_phase(client):

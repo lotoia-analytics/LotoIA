@@ -19,6 +19,33 @@ def db_path(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.fixture
+def larger_formats_released(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("lotoia.clients.plan_entitlements.MAX_CLIENT_FORMATO", 20)
+
+
+@pytest.mark.parametrize("plan", ["completo", *LEGACY_PLANS])
+def test_only_15_for_every_plan(db_path: Path, plan: str) -> None:
+    if plan == "completo":
+        ClientRepository(db_path).activate_client(phone="5511999999999", plan=plan, valor_pago=1.0, name="Ana")
+        with get_session(db_path) as session:
+            session.query(LotoiaClient).one().data_inicio = datetime.now(UTC) - timedelta(days=8)
+            session.commit()
+    else:
+        _activate_legacy(db_path, plan=plan)
+
+    assert validate_request("5511999999999", 15, 5, db_path=db_path).ok is True
+    for formato in range(16, 21):
+        blocked = validate_request("5511999999999", formato, 5, db_path=db_path)
+        assert blocked.error_code == "FORMAT_NOT_ALLOWED"
+        assert blocked.message == (
+            "No momento, o LotoIA gera só cartões de 15 dezenas.\nMande só a quantidade, por exemplo: *5*"
+        )
+    status = ClientRepository(db_path).get_client_status("5511999999999")
+    assert status["formato_maximo_efetivo"] == 15
+    assert status["formatos_disponiveis"] == "15D"
+
+
 def _activate_legacy(db_path: Path, *, plan: str = "elite") -> dict:
     repository = ClientRepository(db_path)
     config = LEGACY_PLANS[plan]
@@ -69,10 +96,10 @@ def test_validate_request_legacy_basico_blocks_17d(db_path: Path) -> None:
     result = validate_request("5511999999999", 17, 5, db_path=db_path)
     assert result.ok is False
     assert result.error_code == "FORMAT_NOT_ALLOWED"
-    assert "15D" in str(result.message)
+    assert "15 dezenas" in str(result.message)
 
 
-def test_validate_request_legacy_plus_allows_15_and_16_only(db_path: Path) -> None:
+def test_validate_request_legacy_plus_allows_15_and_16_only(db_path: Path, larger_formats_released: None) -> None:
     _activate_legacy(db_path, plan="plus")
     assert validate_request("5511999999999", 15, 5, db_path=db_path).ok is True
     assert validate_request("5511999999999", 16, 5, db_path=db_path).ok is True
@@ -83,7 +110,7 @@ def test_validate_request_legacy_plus_allows_15_and_16_only(db_path: Path) -> No
 
 def test_validate_request_invalid_quantity(db_path: Path) -> None:
     _activate_legacy(db_path, plan="elite")
-    result = validate_request("5511999999999", 20, 15, db_path=db_path)
+    result = validate_request("5511999999999", 15, 15, db_path=db_path)
     assert result.ok is False
     assert result.error_code == "INVALID_QUANTITY"
 
@@ -92,13 +119,13 @@ def test_validate_request_daily_limit_partial(db_path: Path) -> None:
     client = _activate_legacy(db_path, plan="elite")
     repository = ClientRepository(db_path)
     repository.increment_daily_usage(int(client["id"]), quantidade=25)
-    result = validate_request("5511999999999", 20, 10, db_path=db_path)
+    result = validate_request("5511999999999", 15, 10, db_path=db_path)
     assert result.ok is False
     assert result.error_code == "DAILY_LIMIT_PARTIAL"
     assert result.restante == 5
 
 
-def test_validate_request_ok(db_path: Path) -> None:
+def test_validate_request_ok(db_path: Path, larger_formats_released: None) -> None:
     _activate_legacy(db_path, plan="pro")
     result = validate_request("5511999999999", 18, 10, db_path=db_path)
     assert result.ok is True
