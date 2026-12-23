@@ -19,7 +19,7 @@ export default function EntregaPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-white">Como você recebe o serviço</h2>
         <ol className="list-decimal space-y-2 pl-5">
-          <li>Escolha um plano em nosso site e preencha nome, WhatsApp e CPF/CNPJ.</li>
+          <li>Assine em nosso site ou respondendo ASSINAR no WhatsApp, e informe nome e CPF/CNPJ.</li>
           <li>Realize o pagamento via PIX (moeda: BRL — Real brasileiro).</li>
           <li>
             Após a confirmação do pagamento pelo gateway, seu acesso é liberado automaticamente no

@@ -24,6 +24,12 @@ def _toggle_ninth_digit(phone: str) -> str:
     return ""
 
 
+def mobile_with_ninth_digit(phone: str) -> str:
+    """O WhatsApp mostra muitos celulares sem o nono dígito, que os cadastros exigem."""
+    longer = _toggle_ninth_digit(phone)
+    return longer if len(longer) > len(phone) else phone
+
+
 def phone_lookup_candidates(phone: str) -> list[str]:
     """Return normalized phone variants for Brazil (with and without country code)."""
     raw = str(phone or "").strip()
