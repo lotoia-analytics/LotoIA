@@ -16,6 +16,18 @@ from lotoia.clients.evolution_client import (
     EvolutionApiClient,
     GENERATION_ERROR_MESSAGE,
 )
+from lotoia.clients.constants import TRIAL_FIRST_DELIVERY
+from lotoia.clients.free_trial import (
+    TRIAL_ENDED_MESSAGE,
+    TRIAL_UNAVAILABLE_MESSAGE,
+    build_trial_menu,
+    build_trial_welcome,
+    cancel_trial,
+    is_ended_trial,
+    is_trial_client,
+    is_trial_request,
+    start_trial,
+)
 from lotoia.clients.game_expansion import expand_generation_games_for_format
 from lotoia.clients.interactive_menu import (
     HELP_MESSAGE,
@@ -346,12 +358,33 @@ def process_whatsapp_webhook(
     contest_number = parse_contest_number(text)
     awaiting_concurso = state_repo.is_awaiting_concurso(reply_phone)
 
-    if not client_status and not awaiting_concurso and not _STRANGER_KEYWORDS.search(text):
+    ended_trial = is_ended_trial(client_status)
+
+    if (not client_status or ended_trial) and not awaiting_concurso and not _STRANGER_KEYWORDS.search(text):
         return {
             "status": "ignored",
             "reason": "unregistered_without_keyword",
             "phone": phone,
         }
+
+    if is_trial_request(text):
+        if not client_status:
+            return _start_trial(phone=phone, db_path=db_path)
+        is_active = (
+            str(client_status.get("status") or "") == "ativo"
+            and int(client_status.get("dias_restantes") or 0) > 0
+        )
+        if ended_trial or not (is_active or is_trial_client(client_status)):
+            return {
+                "status": "error",
+                "error_code": "TRIAL_UNAVAILABLE",
+                "phone": phone,
+                "message": TRIAL_UNAVAILABLE_MESSAGE,
+            }
+
+    if ended_trial and not awaiting_concurso:
+        return {"status": "error", "error_code": "TRIAL_ENDED", "phone": phone,
+                "message": TRIAL_ENDED_MESSAGE}
 
     if awaiting_concurso or (contest_number is not None and contest_number >= 1000):
         if contest_number is None:
@@ -477,6 +510,12 @@ def process_whatsapp_webhook(
 
     if not parsed:
         if client_status:
+            if is_trial_client(client_status):
+                return {
+                    "status": "prompt",
+                    "phone": phone,
+                    "message": build_trial_menu(saldo=int(client_status.get("saldo_hoje") or 0)),
+                }
             logger.info("MENU_REQUEST phone=%s text=%r greeting=%s", phone, text, is_greeting(text))
             return {
                 "status": "menu",
@@ -522,6 +561,30 @@ def process_whatsapp_webhook(
         }
 
 
+def _start_trial(*, phone: str, db_path: Path) -> dict[str, Any]:
+    client = start_trial(phone, db_path=db_path)
+    if client is None:
+        return {"status": "error", "error_code": "TRIAL_UNAVAILABLE", "phone": phone,
+                "message": TRIAL_UNAVAILABLE_MESSAGE}
+    try:
+        result = _execute_valid_generation(
+            phone=phone,
+            validation=ValidationResult(ok=True, client=client, quantidade=TRIAL_FIRST_DELIVERY),
+            targets=[(15, TRIAL_FIRST_DELIVERY)],
+            db_path=db_path,
+        )
+    except Exception as exc:  # noqa: BLE001 - surfaced to WhatsApp delivery layer
+        logger.exception("TRIAL_START_ERROR phone=%s error=%s", phone, exc)
+        cancel_trial(int(client["id"]), db_path=db_path)
+        return {"status": "error", "error_code": "GENERATION_ERROR", "phone": phone,
+                "message": GENERATION_ERROR_MESSAGE}
+    result["message"] = build_trial_welcome(
+        games_message=str(result["message"]), contest=result.get("concurso_alvo")
+    )
+    result["trial_started"] = True
+    return result
+
+
 def _execute_valid_generation(
     *,
     phone: str,
@@ -549,7 +612,9 @@ def _execute_valid_generation(
         generation_event_id=int(generation_event.get("id") or 0) or None,
         concurso_alvo=concurso_alvo,
     )
-    repository.increment_daily_usage(int(client["id"]), quantidade=quantidade)
+    if not is_trial_client(client):
+        # Jogos do teste não descontam do saldo do dia de quem assinar em seguida.
+        repository.increment_daily_usage(int(client["id"]), quantidade=quantidade)
     response_message = format_games_whatsapp_message(
         quantidade=quantidade,
         games=games,
@@ -565,6 +630,7 @@ def _execute_valid_generation(
         "formatos": [formato for formato, _ in targets],
         "targets": [{"formato": formato, "quantidade": qty} for formato, qty in targets],
         "generation_event_id": generation_event.get("id"),
+        "concurso_alvo": concurso_alvo,
         "client_generation_id": client_generation.get("id"),
         "trace_id": f"wa-{uuid4().hex[:12]}",
     }

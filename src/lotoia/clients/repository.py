@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from lotoia.clients.constants import DAILY_LIMIT, PLANS
+from lotoia.clients.constants import DAILY_LIMIT, PLANS, TRIAL_GAMES_TOTAL, TRIAL_PLAN_ID
 from lotoia.clients.plan_entitlements import enrich_client_entitlements, resolve_plan_for_activation, subscription_duration_days
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -97,6 +97,10 @@ class ClientRepository:
         if not normalized_phone.startswith("m:"):
             normalized_phone = canonical_brazil_phone(phone)
         plan_key = resolve_plan_for_activation(plan)
+        existing_client = self.get_by_phone(normalized_phone)
+        if existing_client:
+            # O mesmo celular pode ter sido gravado com ou sem o nono dígito.
+            normalized_phone = str(existing_client["phone"])
         if plan_key not in PLANS:
             raise ValueError(f"Plano inválido: {plan}")
         plan_config = PLANS[plan_key]
@@ -160,7 +164,20 @@ class ClientRepository:
                     existing.channel = values["channel"]
             session.commit()
             row = session.query(LotoiaClient).filter(LotoiaClient.phone == normalized_phone).one()
+            session.refresh(row)
             return _model_to_dict(row)
+
+    def get_remaining_games(self, client: dict[str, Any]) -> int:
+        """Saldo do dia; no teste grátis, o saldo do teste inteiro."""
+        if str(client.get("plan") or "") != TRIAL_PLAN_ID:
+            return max(DAILY_LIMIT - self.get_daily_jogos_count(int(client["id"])), 0)
+        with get_session(self.db_path) as session:
+            used = (
+                session.query(func.coalesce(func.sum(LotoiaClientGeneration.quantidade), 0))
+                .filter(LotoiaClientGeneration.client_id == int(client["id"]))
+                .scalar()
+            )
+        return max(TRIAL_GAMES_TOTAL - int(used or 0), 0)
 
     def get_daily_jogos_count(self, client_id: int, *, usage_date: date | None = None) -> int:
         target_date = usage_date or datetime.now(UTC).date()
@@ -399,7 +416,7 @@ class ClientRepository:
                 "data_expiracao": expiration.isoformat() if isinstance(expiration, datetime) else str(expiration or ""),
                 "dias_restantes": dias_restantes,
                 "jogos_hoje": jogos_hoje,
-                "saldo_hoje": max(DAILY_LIMIT - jogos_hoje, 0),
+                "saldo_hoje": self.get_remaining_games(client),
                 "status": str(client.get("status", "") or ""),
                 "data_inicio": client.get("data_inicio"),
             }

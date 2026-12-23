@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { LegalPage } from "@/components/LegalPage";
-import { COMPANY, formatCompanyAddress } from "@/lib/company";
+import { COMPANY, formatCompanyAddress, FREE_TRIAL } from "@/lib/company";
 import { PLANS } from "@/lib/plans";
 
 export const metadata: Metadata = {
@@ -44,6 +44,11 @@ export default function TermosPage() {
           no site. Se pagar antes do vencimento, os dias restantes são mantidos.
         </p>
         <p>Cada plano inclui até 30 jogos por dia no período contratado, conforme descrição no site.</p>
+        <p>
+          Teste grátis: {FREE_TRIAL.games} jogos de 15 dezenas pelo WhatsApp, por {FREE_TRIAL.hours}{" "}
+          horas ou até sair o resultado do concurso dos jogos recebidos, o que acontecer por último.
+          Vale uma vez por número, sem pagamento e sem cobrança ao final.
+        </p>
       </section>
 
       <section className="space-y-3">

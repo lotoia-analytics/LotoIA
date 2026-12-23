@@ -13,6 +13,17 @@ def canonical_brazil_phone(phone: str) -> str:
     return normalized
 
 
+def _toggle_ninth_digit(phone: str) -> str:
+    """Muitos celulares aparecem no WhatsApp sem o nono dígito que a pessoa digita no site."""
+    country, local = ("55", phone[2:]) if phone.startswith("55") and len(phone) > 11 else ("", phone)
+    area, number = local[:2], local[2:]
+    if len(number) == 9 and number[0] == "9" and number[1] in "6789":
+        return f"{country}{area}{number[1:]}"
+    if len(number) == 8 and number[0] in "6789":
+        return f"{country}{area}9{number}"
+    return ""
+
+
 def phone_lookup_candidates(phone: str) -> list[str]:
     """Return normalized phone variants for Brazil (with and without country code)."""
     raw = str(phone or "").strip()
@@ -24,4 +35,5 @@ def phone_lookup_candidates(phone: str) -> list[str]:
         candidates.append(normalized[2:])
     elif len(normalized) in (10, 11):
         candidates.append(f"55{normalized}")
+    candidates.extend([_toggle_ninth_digit(candidate) for candidate in candidates])
     return list(dict.fromkeys(candidate for candidate in candidates if candidate))

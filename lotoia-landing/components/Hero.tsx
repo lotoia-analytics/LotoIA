@@ -1,3 +1,6 @@
+import { TrialButton } from "@/components/TrialButton";
+import { FREE_TRIAL } from "@/lib/company";
+
 type HeroProps = {
   onCtaClick: () => void;
 };
@@ -26,6 +29,7 @@ export function Hero({ onCtaClick }: HeroProps) {
           >
             Quero meus jogos agora
           </button>
+          <TrialButton />
           <a
             href="#como-funciona"
             className="text-center text-sm font-medium text-muted transition hover:text-white sm:text-left"
@@ -33,6 +37,10 @@ export function Hero({ onCtaClick }: HeroProps) {
             Ver como funciona
           </a>
         </div>
+        <p className="mt-4 text-sm text-muted">
+          Teste pelo WhatsApp: {FREE_TRIAL.games} jogos, sem pagar e sem cadastrar cartão. Um teste
+          por número.
+        </p>
       </div>
     </section>
   );

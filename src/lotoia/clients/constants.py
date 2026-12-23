@@ -33,5 +33,12 @@ LEGACY_PLAN_ALIASES: dict[str, str] = {
 
 VALID_QUANTITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30]
 DAILY_LIMIT = 30
+
+# Teste grátis pelo WhatsApp: fica fora de PLANS para nunca ser vendido nem ativado por pagamento.
+TRIAL_PLAN_ID = "teste"
+TRIAL_HOURS = 24
+TRIAL_FIRST_DELIVERY = 5
+TRIAL_GAMES_TOTAL = 10
+
 OFFICIAL_LANDING_HOST = "www.lotoia.chat"
 OFFICIAL_LANDING_URL = f"https://{OFFICIAL_LANDING_HOST}"
