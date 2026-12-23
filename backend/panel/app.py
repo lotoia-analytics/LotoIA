@@ -97,13 +97,6 @@ def check(lot_id: int) -> dict[str, Any]:
     return queries.lot_view(lot_id)
 
 
-@api.get("/lots/{lot_id}/simulation")
-def simulation(
-    lot_id: int, window: Annotated[int, Query(ge=1, le=50)] = 20, first: int | None = None, last: int | None = None
-) -> dict[str, Any]:
-    return queries.simulation_view(lot_id, first, last, window)
-
-
 @api.post("/sync")
 def sync() -> dict[str, Any]:
     """Busca o resultado oficial mais recente, sem esperar a rotina automática."""

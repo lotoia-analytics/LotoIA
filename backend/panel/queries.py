@@ -32,12 +32,10 @@ from lotoia.statistics.official_pattern_memory import (
     DRAW_SIZE,
     OfficialPatternMemory,
     learn_official_patterns,
-    to_matrix,
 )
 from lotoia.statistics.prize_value import card_prize, total_prize
 
 DB = DEFAULT_DATABASE_PATH
-MAX_SIMULATED = 50
 PRIZED, NO_PRIZE, WAITING, OUTSIDE = "premiado", "sem_premio", "a_conferir", "fora"
 
 
@@ -320,39 +318,6 @@ def lot_view(lot_id: int) -> dict[str, Any]:
         "drawn": _drawn(check.contest) if check else [],
         "all_cards": [list(card) for card in lot.cards],
         "prized_cards": _prized(lot, check, prizes[check.contest]) if check else [],
-    }
-
-
-def simulation_view(lot_id: int, first: int | None, last: int | None, window: int) -> dict[str, Any]:
-    """Compara o lote com outros concursos. Não grava nada."""
-    lot, past = _lot(lot_id), history()
-    if first is None or last is None:
-        chosen = past.contests >= past.contests[-min(window, len(past.contests))]
-    else:
-        chosen = (past.contests >= first) & (past.contests <= last)
-    contests = past.contests[chosen]
-    if not len(contests):
-        raise NotFound("Nenhum concurso nesse intervalo.")
-    if len(contests) > MAX_SIMULATED:
-        raise ValueError(f"Escolha até {MAX_SIMULATED} concursos por vez.")
-    hits = past.matrix[chosen] @ to_matrix(lot.cards).T
-    prized = hits >= PRIZE_HITS
-    return {
-        "lot": lot_id,
-        "size": lot.card_size,
-        "cards": len(lot.cards),
-        "first": int(contests[0]),
-        "last": int(contests[-1]),
-        "contests": len(contests),
-        "contests_with_prize": int(prized.any(axis=1).sum()),
-        "prized_cards": int(prized.sum()),
-        "best": int(hits.max()) if prized.any() else None,
-        "tiers": {tier: int((hits == tier).sum()) for tier in range(PRIZE_HITS, DRAW_SIZE + 1)},
-        "rows": [
-            {"contest": int(c), "prized": int(row.sum()), "best": int(values.max())}
-            for c, row, values in zip(contests, prized, hits, strict=True)
-            if row.any()
-        ][::-1],
     }
 
 

@@ -111,10 +111,7 @@ def test_pages_read_the_saved_lots(client: TestClient, db_path: Path) -> None:
     assert listed[done.lot_id]["best"] == max(card["hits"] for card in lot["prized_cards"])
     assert listed[waiting.lot_id]["best"] is None
 
-    simulated = client.get(f"/api/lots/{done.lot_id}/simulation?window=1").json()
-    assert simulated["prized_cards"] == lot["prized"]
-    assert set(simulated["tiers"]) == {"11", "12", "13", "14", "15"}
-    assert client.get(f"/api/lots/{done.lot_id}/simulation?first=1&last=60").status_code == 422
+    assert client.get(f"/api/lots/{done.lot_id}/simulation").status_code == 404
     assert client.get(f"/api/coverage/lot/{done.lot_id}").json()["cards"] == 12
     assert client.get("/api/coverage/size/18").json()["lots"] == 1
     assert client.get("/api/coverage/size/22").status_code == 404
