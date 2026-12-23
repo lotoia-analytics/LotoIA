@@ -80,6 +80,7 @@ from dashboard.institutional_governance import (
 from dashboard.institutional_home import (
     hero_html,
     latest_result,
+    lot_ready_to_check,
     render_prized_cards,
     waiting_lots,
     waiting_message,
@@ -94,6 +95,7 @@ from dashboard.institutional_lot_history import (
 from dashboard.institutional_lot_coverage import (
     best_prize,
     cached_lots,
+    cached_performance,
     render_format_page,
     render_lot_page,
     render_performance_table,
@@ -148,7 +150,7 @@ from dashboard.institutional_sovereign_generation import (
     SOVEREIGN_GENERATION_DISCLAIMER,
     sovereign_generation_status_label,
 )
-from lotoia.operations.lot_cards import load_lot_cards
+from lotoia.operations.lot_cards import LotCards, load_lot_cards
 from lotoia.operations.lot_operational_status import (
     GENERATION_ORIGIN_GENERATOR,
     GENERATION_ORIGIN_SIMULATION,
@@ -190,6 +192,7 @@ from dashboard.institutional_light_mode import (
     CONFERENCE_EVENTS_LIMIT,
     OPERATIONAL_EVENTS_LIMIT,
     SESSION_LOAD_CONFERENCE,
+    request_lazy_load,
     is_light_mode_enabled,
     render_lazy_load_gate,
 )
@@ -6210,9 +6213,15 @@ def _render_conference_technical_audit(check_result: Any) -> None:
         st.info("Ainda não há conferências gravadas.")
 
 
+CONFERENCE_RESULT_ONLY = "conference_result_only"
+
+
 def _render_conference_page(snapshot: dict[str, Any]) -> None:
     snapshot = _live_institutional_snapshot(snapshot)
     st.subheader("Conferir Resultados")
+    if st.session_state.get(CONFERENCE_RESULT_ONLY):
+        _render_conference_result_only()
+        return
 
     if is_light_mode_enabled() and not render_lazy_load_gate(
         SESSION_LOAD_CONFERENCE,
@@ -7207,6 +7216,56 @@ def _load_global_best_hits() -> int:
         return 0
 
 
+def _check_lot(lot: LotCards) -> bool:
+    """Confere um lote com o concurso alvo dele. Falso se ele não puder ser conferido."""
+    batteries = build_operational_battery_groups(
+        _load_official_conference_generation_groups(page_load=True)
+    )
+    battery_id = next(
+        (
+            str(battery["battery_id"])
+            for battery in batteries
+            if battery["generation_event_ids"] == [lot.lot_id]
+        ),
+        None,
+    )
+    if battery_id is None:
+        return False
+    _run_institutional_conference(
+        contest_number=lot.target_contest, battery_id=battery_id
+    )
+    cached_checks.clear()
+    cached_performance.clear()
+    check_result = st.session_state.get("institutional_check_result") or {}
+    return check_result.get("status") == "checked"
+
+
+def _open_conference_from_home(lot: LotCards | None) -> None:
+    """Botão "Conferir" do Painel Inicial: confere o lote do quadro e abre o resultado."""
+    st.session_state["institutional_page_id"] = "conference"
+    st.session_state["results_view"] = RESULTS_CHECK
+    request_lazy_load(SESSION_LOAD_CONFERENCE)
+    if lot is None:
+        return
+    with st.spinner(f"Conferindo o lote {lot.lot_id}…"):
+        st.session_state[CONFERENCE_RESULT_ONLY] = _check_lot(lot)
+
+
+def _render_conference_result_only() -> None:
+    """Só o resultado do lote que acabou de ser conferido."""
+    check_result = st.session_state["institutional_check_result"]
+    st.success(
+        f"Lote {check_result['generation_event_id']} conferido com o concurso "
+        f"{check_result['contest_number']}."
+    )
+    _render_conference_summary_and_premium(
+        check_result, list(check_result["generation_results"])
+    )
+    if st.button("Ver a lista de lotes", key="conference_back_to_list"):
+        st.session_state.pop(CONFERENCE_RESULT_ONLY, None)
+        st.rerun()
+
+
 def _render_home_page(snapshot: dict[str, Any]) -> None:
     snapshot = _live_institutional_snapshot(snapshot)
     live_counts = dict(snapshot.get("counts") or {})
@@ -7270,9 +7329,12 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
                 type="primary",
                 use_container_width=True,
             ):
-                st.session_state["institutional_page_id"] = (
-                    "conference" if waiting else "clean_law15_generation"
-                )
+                if waiting:
+                    _open_conference_from_home(
+                        lot_ready_to_check(waiting, latest_contest)
+                    )
+                else:
+                    st.session_state["institutional_page_id"] = "clean_law15_generation"
                 st.rerun()
 
     hits_distribution = _load_hits_distribution()
@@ -7333,6 +7395,8 @@ def main() -> None:
         snapshot,
     )
     st.session_state["institutional_page_id"] = page
+    if page != "conference":
+        st.session_state.pop(CONFERENCE_RESULT_ONLY, None)
     if page == "home":
         _render_home_page(snapshot)
     elif page == "governance_read_only":
