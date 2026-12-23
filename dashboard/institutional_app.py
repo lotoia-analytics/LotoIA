@@ -66,6 +66,7 @@ from lotoia.observability.card_structure_diagnostics import (
 from lotoia.governance.structural_rfe import (
     RFEPreviousContestReference,
 )
+from lotoia.ingestion.auto_sync import is_result_pending
 from lotoia.ingestion.result_sync_service import ResultSyncService
 from lotoia.experiments.hb_geometry_audit import (
     DEFAULT_HB_GEOMETRY_DIR,
@@ -4381,12 +4382,16 @@ def _sync_latest_official_result_now() -> dict[str, Any]:
     try:
         repository = ContestRepository(DB_PATH)
         service = ResultSyncService(repository=repository)
+        previous_latest = int(repository.get_last_contest() or 0)
         summary = service.sync_latest()
         try:
             repository.sync_official_history_from_imported_contests()
         except Exception:
             pass
         payload = summary.to_dict()
+        payload["new_contests_count"] = sum(
+            number > previous_latest for number in summary.synced_contests
+        )
         payload["status"] = "ok" if summary.commit_state == "ok" else "error"
         payload["http_status"] = getattr(service.client, "last_http_status", None)
         payload["request_url"] = getattr(service.client, "last_request_url", "")
@@ -6042,8 +6047,6 @@ def _render_official_sync_feedback() -> None:
         return
     status = str(summary.get("status") or "").lower()
     if status == "ok":
-        synced = int(summary.get("synced_contests_count", 0) or 0)
-        persisted = int(summary.get("persisted_contests", 0) or 0)
         latest_record = _normalize_contest_record(summary.get("latest_contest_record"))
         latest_number = int(
             (latest_record or {}).get(
@@ -6051,11 +6054,19 @@ def _render_official_sync_feedback() -> None:
             )
             or 0
         )
-        st.success(
-            f"Resultados atualizados: {synced} concurso(s) lido(s) e {persisted} "
-            "gravado(s). Último concurso oficial: "
-            f"{latest_number if latest_number > 0 else '-'}."
-        )
+        new_contests = int(summary.get("new_contests_count", 0) or 0)
+        if new_contests > 0:
+            st.success(
+                f"{new_contests} concurso(s) novo(s) gravado(s). "
+                f"Último concurso oficial: {latest_number}."
+            )
+        elif is_result_pending((latest_record or {}).get("data"), datetime.now(UTC)):
+            st.info(
+                f"O resultado do concurso {latest_number + 1} ainda não chegou à fonte. "
+                "A busca automática continua e grava assim que ele aparecer."
+            )
+        else:
+            st.success(f"Resultados em dia. Último concurso oficial: {latest_number}.")
     else:
         st.error(
             "Falha ao sincronizar o último resultado oficial da Caixa: "

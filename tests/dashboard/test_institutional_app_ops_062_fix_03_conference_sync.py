@@ -262,8 +262,7 @@ def test_render_sync_feedback_success(monkeypatch: pytest.MonkeyPatch) -> None:
     recorder = _StreamlitRecorder()
     recorder.session_state["institutional_last_official_sync_summary"] = {
         "status": "ok",
-        "synced_contests_count": 1,
-        "persisted_contests": 1,
+        "new_contests_count": 1,
         "latest_contest": 3700,
         "latest_contest_record": {"contest_number": 3700, "dezenas": list(range(1, 16))},
     }
@@ -274,6 +273,25 @@ def test_render_sync_feedback_success(monkeypatch: pytest.MonkeyPatch) -> None:
     assert recorder.successes
     assert "3700" in recorder.successes[0]
     assert not recorder.errors
+
+
+def test_render_sync_feedback_says_when_result_is_not_out_yet(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorder = _StreamlitRecorder()
+    recorder.session_state["institutional_last_official_sync_summary"] = {
+        "status": "ok",
+        "new_contests_count": 0,
+        "latest_contest_record": {
+            "contest_number": 3860,
+            "data": "21/12/2020",
+            "dezenas": list(range(1, 16)),
+        },
+    }
+    monkeypatch.setattr(admin_app, "st", recorder)
+
+    admin_app._render_official_sync_feedback()
+
+    assert not recorder.successes
+    assert "3861 ainda não chegou" in recorder.infos[0]
 
 
 def test_render_sync_feedback_failure(monkeypatch: pytest.MonkeyPatch) -> None:

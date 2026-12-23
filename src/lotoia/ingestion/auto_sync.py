@@ -1,0 +1,97 @@
+"""Busca automática do resultado oficial enquanto a API estiver no ar.
+
+O agendamento do GitHub Actions chega a atrasar horas e tenta uma vez só. Aqui, depois de
+cada sorteio, a busca se repete até o concurso novo entrar no banco.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from datetime import datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from lotoia.database.contest_repository import ContestRepository
+from lotoia.database.database import DEFAULT_DATABASE_PATH
+from lotoia.ingestion.result_sync_service import ResultSyncService
+
+logger = logging.getLogger(__name__)
+
+SAO_PAULO = ZoneInfo("America/Sao_Paulo")
+DRAW_TIME = time(21, 0)
+SUNDAY = 6
+CHECK_INTERVAL_SECONDS = 10 * 60
+# Em feriado não há sorteio: passadas estas horas sem resultado, a busca fica mais espaçada.
+FREQUENT_CHECKS = timedelta(hours=15)
+SLOW_INTERVAL = timedelta(hours=1)
+
+
+def last_draw_at(now: datetime) -> datetime:
+    """Horário do sorteio mais recente, de segunda a sábado às 21h de Brasília."""
+    current = now.astimezone(SAO_PAULO)
+    draw = datetime.combine(current.date(), DRAW_TIME, tzinfo=SAO_PAULO)
+    while draw > current or draw.weekday() == SUNDAY:
+        draw -= timedelta(days=1)
+    return draw
+
+
+def is_result_pending(latest_draw_date: str | None, now: datetime) -> bool:
+    """Diz se o último resultado gravado é anterior ao sorteio mais recente."""
+    try:
+        latest = datetime.strptime(str(latest_draw_date or "").strip(), "%d/%m/%Y").date()
+    except ValueError:
+        return True
+    return latest < last_draw_at(now).date()
+
+
+class ResultAutoSync:
+    def __init__(self, repository: ContestRepository, service: ResultSyncService) -> None:
+        self.repository = repository
+        self.service = service
+        self._last_attempt: datetime | None = None
+
+    def tick(self, now: datetime | None = None) -> list[int]:
+        """Uma verificação. Devolve os concursos novos gravados."""
+        current = now or datetime.now(SAO_PAULO)
+        before = self.repository.get_latest_contest_record() or {}
+        if not is_result_pending(before.get("data"), current):
+            return []
+        waiting_long = current - last_draw_at(current) > FREQUENT_CHECKS
+        if waiting_long and self._last_attempt and current - self._last_attempt < SLOW_INTERVAL:
+            return []
+        self._last_attempt = current
+
+        summary = self.service.sync_latest()
+        if summary.commit_state != "ok":
+            logger.warning("RESULT_AUTO_SYNC_FAILED error=%s", summary.error_message)
+            return []
+        known = int(before.get("concurso") or 0)
+        new = [number for number in summary.synced_contests if number > known]
+        logger.info("RESULT_AUTO_SYNC latest=%s new=%s", summary.latest_contest, new)
+        return new
+
+
+def start_result_auto_sync(
+    stop: threading.Event, *, db_path: Path = DEFAULT_DATABASE_PATH
+) -> threading.Thread | None:
+    """Liga a busca em segundo plano. Só roda com PostgreSQL, a base oficial."""
+    if ContestRepository(db_path).backend == "sqlite":
+        return None
+
+    def _loop() -> None:
+        auto_sync: ResultAutoSync | None = None
+        while True:
+            try:
+                if auto_sync is None:
+                    repository = ContestRepository(db_path)
+                    auto_sync = ResultAutoSync(repository, ResultSyncService(repository=repository))
+                auto_sync.tick()
+            except Exception as exc:  # noqa: BLE001 - a rotina não pode parar
+                logger.exception("RESULT_AUTO_SYNC_ERROR error=%s", exc)
+            if stop.wait(CHECK_INTERVAL_SECONDS):
+                return
+
+    thread = threading.Thread(target=_loop, name="result-auto-sync", daemon=True)
+    thread.start()
+    return thread

@@ -18,6 +18,7 @@ from lotoia.generator.basic_generator import (  # noqa: E402
     generate_filtered_game,
     generate_multiple_games,
 )
+from lotoia.ingestion.auto_sync import start_result_auto_sync  # noqa: E402
 from lotoia.public import PublicCheckRequest, PublicGenerationRequest  # noqa: E402
 from lotoia.public.service import (  # noqa: E402
     PublicContestNotFoundError,
@@ -37,6 +38,7 @@ from backend.whatsapp import router as whatsapp_router  # noqa: E402
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     stop = threading.Event()
     start_trial_closer(stop)
+    start_result_auto_sync(stop)
     yield
     stop.set()
 
