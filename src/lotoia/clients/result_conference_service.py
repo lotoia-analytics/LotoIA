@@ -19,6 +19,7 @@ from lotoia.clients.conference_utils import (
 from lotoia.clients.repository import ClientRepository
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH, LotoiaClientGeneration, get_session
+from lotoia.statistics.prize_value import card_prize, format_brl, parse_contest_prizes, total_prize
 
 
 RESULTADO_PROMPT = (
@@ -80,6 +81,7 @@ class _OfficialResult:
     contest: int
     numbers: list[int]
     date: str
+    prizes: dict[int, float]
 
 
 @dataclass(frozen=True)
@@ -87,6 +89,7 @@ class _ClientGameResult:
     index: int
     hits: int
     premiado: bool
+    size: int
 
 
 def parse_contest_number(text: str) -> int | None:
@@ -124,6 +127,7 @@ def _load_official_result(db_path: Path, contest_number: int) -> _OfficialResult
         contest=int(row.get("concurso") or contest_number),
         numbers=numbers,
         date=str(row.get("data") or ""),
+        prizes=parse_contest_prizes(row.get("metadata_json")),
     )
 
 
@@ -157,6 +161,7 @@ def _load_client_games(
                         index=game_index,
                         hits=int(hits),
                         premiado=premio_status_from_hits(hits) == "premiado",
+                        size=len(numbers),
                     )
                 )
     return results
@@ -209,8 +214,13 @@ def build_result_conference_message(
                 lines.append(f"🏆 Jogos premiados LotoIA ({premiados_count} de {total}):")
             else:
                 lines.append("🏆 Jogos premiados LotoIA:")
-            for game in premiados:
-                lines.append(f"Jogo {game.index:02d} → ✅ {game.hits:02d} pontos")
+            values = [card_prize(game.size, game.hits, official.prizes) for game in premiados]
+            for game, value in zip(premiados, values, strict=True):
+                worth = f" ({format_brl(value)})" if value is not None else ""
+                lines.append(f"Jogo {game.index:02d} → ✅ {game.hits:02d} pontos{worth}")
+            prize = total_prize(values)
+            if prize is not None:
+                lines.extend(["", f"💰 Valor do prêmio: {format_brl(prize)}"])
             lines.append("")
             lines.extend(
                 [

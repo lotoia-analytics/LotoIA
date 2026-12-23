@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from dashboard import institutional_app
 from dashboard.institutional_lot_coverage import cached_lots, cached_performance
-from dashboard.institutional_lot_history import cached_checks
+from dashboard.institutional_lot_history import cached_checks, cached_prizes
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.operations.lot_cards import load_latest_checks
 from scripts.ops import devolver_lote_156
@@ -31,12 +31,12 @@ def _start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contests: dict[int, 
     db_path = tmp_path / "lotoia.db"
     monkeypatch.setattr(institutional_app, "DB_PATH", db_path)
     institutional_app.st.cache_data.clear()
-    for cached in (cached_lots, cached_checks, cached_performance):
+    for cached in (cached_lots, cached_checks, cached_performance, cached_prizes):
         cached.clear()
     repository = ContestRepository(db_path)
     repository.create_table()
     for number, numbers in contests.items():
-        repository.save_contest({"concurso": number, "data": "22/12/2026", "dezenas": numbers})
+        repository.save_contest({"concurso": number, "data": "22/12/2026", "dezenas": numbers, "metadata_json": {"listaRateioPremio": [{"faixa": 5, "valorPremio": 7.0}]}})
     lot_id = devolver_lote_156.restore(institutional_app)
     return AppTest.from_function(_panel, default_timeout=60).run(), lot_id
 
@@ -57,6 +57,7 @@ def test_check_button_checks_the_lot_against_its_own_contest(tmp_path: Path, mon
     metrics = {metric.label: metric.value for metric in page.metric}
     assert metrics["Concurso"] == "3861"
     assert metrics["Cartões premiados"] == "4 de 17"
+    assert metrics["Valor do prêmio"] == "R$ 28,00"
     check = load_latest_checks(institutional_app.DB_PATH)[lot_id]
     assert (check.contest, sum(hits >= 11 for hits in check.hits)) == (3861, 4)
 

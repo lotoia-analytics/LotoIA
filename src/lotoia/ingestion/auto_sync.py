@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
 from lotoia.ingestion.result_sync_service import ResultSyncService
+from lotoia.operations.contest_prizes import PrizeFiller
 
 logger = logging.getLogger(__name__)
 
@@ -89,14 +90,23 @@ def start_result_auto_sync(
 
     def _loop() -> None:
         auto_sync: ResultAutoSync | None = None
+        prizes: PrizeFiller | None = None
         while True:
             try:
                 if auto_sync is None:
                     repository = ContestRepository(db_path)
-                    auto_sync = ResultAutoSync(repository, ResultSyncService(repository=repository))
+                    service = ResultSyncService(repository=repository)
+                    auto_sync = ResultAutoSync(repository, service)
+                    prizes = PrizeFiller(service.client, db_path)
                 auto_sync.tick()
             except Exception as exc:  # noqa: BLE001 - a rotina não pode parar
                 logger.exception("RESULT_AUTO_SYNC_ERROR error=%s", exc)
+            if prizes is not None:
+                try:
+                    # Antes dos avisos, para o valor já ir na mensagem.
+                    prizes.run(datetime.now(SAO_PAULO))
+                except Exception as exc:  # noqa: BLE001 - a rotina não pode parar
+                    logger.exception("CONTEST_PRIZES_ERROR error=%s", exc)
             if after_check is not None:
                 try:
                     after_check(db_path)

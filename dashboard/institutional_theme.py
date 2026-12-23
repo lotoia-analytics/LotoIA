@@ -94,6 +94,7 @@ section[data-testid="stMain"] .stButton > button p { font-weight: 600; }
     line-height: 1.05;
     letter-spacing: -0.03em;
 }
+.lotoia-hero-prize { text-wrap: balance; font-size: 22px; font-weight: 700; color: #FFFFFF; }
 .lotoia-hero-chart { flex: 1 1 240px; min-width: 0; }
 .lotoia-hero-chart > div { display: flex; align-items: flex-end; gap: 10px; }
 .lotoia-hero-chart > p { margin-top: 8px; font-size: 14px; }
@@ -143,6 +144,7 @@ section[data-testid="stMain"] .stButton > button p { font-weight: 600; }
     font-weight: 700;
     color: var(--lotoia-blue);
 }
+.lotoia-prize { width: 116px; font-weight: 700; }
 .lotoia-prized .lotoia-balls { flex: 1 1 300px; }
 </style>
 """

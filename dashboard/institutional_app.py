@@ -89,6 +89,7 @@ from dashboard.institutional_theme import PANEL_CSS
 from dashboard.institutional_lot_history import (
     WAITING,
     cached_checks,
+    cached_prizes,
     early_check_warning,
     render_history_page,
 )
@@ -166,6 +167,7 @@ from lotoia.operations.partial_game_promotion import (
     resolve_game_quality_fields,
 )
 from lotoia.statistics.lot_report import PRIZE_HITS
+from lotoia.statistics.prize_value import card_prize, format_brl, total_prize
 from lotoia.operations.structural_coverage_exit_cleanup import (
     build_structural_coverage_queue_cleanup_summary,
     execute_manual_structural_coverage_queue_cleanup,
@@ -6129,12 +6131,29 @@ def _render_conference_summary_and_premium(
         count for hits, count in hit_totals.items() if hits >= PRIZE_HITS
     )
 
+    contest = int(check_result.get("contest_number") or 0)
+    prizes = cached_prizes(DB_PATH, (contest,))[contest]
+
+    def prize_of(row: Mapping[str, Any]) -> float | None:
+        return card_prize(
+            len(row.get("cartao_final", row["numbers"])),
+            int(row.get("hits", 0) or 0),
+            prizes,
+        )
+
+    prize_total = total_prize(
+        prize_of(row)
+        for item in generation_results
+        for row in item.get("results", []) or []
+    )
+
     st.markdown("### Resumo da conferência")
-    summary_top = st.columns(2)
+    summary_top = st.columns(3)
     summary_top[0].metric("Concurso", check_result.get("contest_number", "-"))
     summary_top[1].metric(
         "Cartões premiados", f"{prized_cards} de {total_games_reconciled}"
     )
+    summary_top[2].metric("Valor do prêmio", format_brl(prize_total))
     _render_prize_metrics(hit_totals)
 
     st.markdown("### Cartões premiados")
@@ -6170,6 +6189,7 @@ def _render_conference_summary_and_premium(
                             for number in row.get("cartao_final", row["numbers"])
                         ),
                         "acertos": row["hits"],
+                        "valor do prêmio": format_brl(prize_of(row)),
                         "dezenas certas": " ".join(
                             f"{number:02d}" for number in row.get("matched_numbers", [])
                         ),
@@ -7301,7 +7321,12 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
         if result
         else []
     )
-    st.markdown(hero_html(result, drawn, latest_contest), unsafe_allow_html=True)
+    prizes = (
+        cached_prizes(DB_PATH, (result.contest,))[result.contest] if result else {}
+    )
+    st.markdown(
+        hero_html(result, drawn, latest_contest, prizes), unsafe_allow_html=True
+    )
 
     if monitored_contest.get("sync_status") == "SYNC_DIVERGENCE":
         st.warning(str(monitored_contest.get("sync_message") or ""))
@@ -7312,7 +7337,7 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
     if monitored_contest.get("outlier_message"):
         st.warning(str(monitored_contest.get("outlier_message") or ""))
 
-    render_prized_cards(result, drawn)
+    render_prized_cards(result, drawn, prizes)
 
     table_column, waiting_column = st.columns([2.9, 1])
     with table_column:

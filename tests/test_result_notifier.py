@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from lotoia.clients import result_notifier
+from lotoia.clients.constants import TRIAL_LINK
 from lotoia.clients.free_trial import close_finished_trials, start_trial
 from lotoia.clients.repository import ClientRepository
 from lotoia.clients.result_notifier import notify_contest_results
@@ -32,9 +33,18 @@ class _Evolution:
         return self.ok
 
 
-def _draw(db_path: Path, contest: int = 3861) -> None:
+def _draw(db_path: Path, contest: int = 3861, prizes: dict[int, float] | None = None) -> None:
     ContestRepository(db_path).save_official_history_contest(
-        {"concurso": contest, "data": "22/12/2026", "dezenas": [f"{n:02d}" for n in range(1, 16)]}
+        {
+            "concurso": contest,
+            "data": "22/12/2026",
+            "dezenas": [f"{n:02d}" for n in range(1, 16)],
+            "metadata_json": {
+                "listaRateioPremio": [
+                    {"faixa": 16 - hits, "valorPremio": value} for hits, value in (prizes or {}).items()
+                ]
+            },
+        }
     )
 
 
@@ -95,8 +105,10 @@ def test_trial_gets_hits_and_invitation_before_it_ends(db_path: Path) -> None:
     client = start_trial(PHONE, db_path=db_path)
     _order(db_path, int(client["id"]), NINE_HITS, FOURTEEN_HITS)
     _draw(db_path)
-    (message,) = _notify(db_path)
+    message, share_text = _notify(db_path)
     assert "Jogo 01: 9 acertos\nJogo 02: 14 acertos 🏆" in message
+    assert "valor do prêmio ainda não foi divulgado" in message
+    assert "R$" not in share_text
     assert "1 jogo premiado" in message
     assert "Assine por R$12,90 por mês" in message
 
@@ -134,10 +146,24 @@ def test_two_orders_keep_the_numbering_the_client_received(db_path: Path) -> Non
     _order(db_path, client_id, NINE_HITS)
     _order(db_path, client_id, FOURTEEN_HITS)
     _draw(db_path)
-    (message,) = _notify(db_path)
+    message, _ = _notify(db_path)
     assert message.count("Pedido de ") == 2
     assert "Jogo 01: 9 acertos" in message
     assert "Jogo 01: 14 acertos 🏆" in message
+
+
+def test_winner_gets_the_prize_value_and_a_text_to_forward(db_path: Path) -> None:
+    sixteen_with_eleven = [*range(1, 12), *range(16, 21)]
+    _order(db_path, _subscriber(db_path), FOURTEEN_HITS, sixteen_with_eleven, NINE_HITS)
+    _draw(db_path, prizes={11: 7.0, 12: 14.0, 13: 35.0, 14: 1658.19})
+    message, share_text = _notify(db_path)
+    assert "Jogo 01: 14 acertos 🏆 R$ 1.658,19" in message
+    assert "Jogo 02: 11 acertos 🏆 R$ 35,00" in message
+    assert "Parabéns!* Você teve 2 jogos premiados" in message
+    assert "Valor do prêmio: R$ 1.693,19" in message
+    assert "14 acertos" in share_text and "R$ 1.693,19" in share_text
+    assert TRIAL_LINK in share_text
+    assert _notify(db_path) == []
 
 
 def test_failed_send_is_retried_and_does_not_block_others(db_path: Path) -> None:
