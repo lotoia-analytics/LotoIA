@@ -369,6 +369,19 @@ class LotoiaClientResultNotice(Base):
     )
 
 
+class LotoiaClientPayment(Base):
+    """Pagamento que já liberou o plano: cada um libera uma vez só, mesmo após reinícios."""
+
+    __tablename__ = "lotoia_client_payments"
+
+    payment_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
 class InstitutionalUser(Base):
     __tablename__ = "institutional_users"
 

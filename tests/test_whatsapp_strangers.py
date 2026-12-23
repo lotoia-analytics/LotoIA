@@ -60,10 +60,10 @@ def test_stranger_without_keyword_gets_no_reply(db_path: Path, text: str) -> Non
 
 
 @pytest.mark.parametrize("text", ["Quero saber da LotoIA", "tem lotofácil?", "loto facil"])
-def test_stranger_with_keyword_gets_site_link(db_path: Path, text: str) -> None:
+def test_stranger_with_keyword_gets_subscribe_hint(db_path: Path, text: str) -> None:
     _, evolution = _receive(db_path, "5511888887777@s.whatsapp.net", text, f"k-{text}")
     assert len(evolution.sent) >= 1
-    assert "www.lotoia.chat" in evolution.sent[0][1]
+    assert "responda *ASSINAR*" in evolution.sent[0][1]
 
 
 def test_subscriber_greeting_still_gets_menu(db_path: Path) -> None:

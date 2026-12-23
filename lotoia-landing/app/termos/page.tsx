@@ -41,7 +41,7 @@ export default function TermosPage() {
         </ul>
         <p>
           Não há renovação nem cobrança automática: para continuar, o cliente faz um novo pagamento
-          no site. Se pagar antes do vencimento, os dias restantes são mantidos.
+          no site ou pelo WhatsApp. Se pagar antes do vencimento, os dias restantes são mantidos.
         </p>
         <p>
           Teste grátis: {FREE_TRIAL.games} jogos de 15 dezenas pelo WhatsApp, por {FREE_TRIAL.hours}{" "}
