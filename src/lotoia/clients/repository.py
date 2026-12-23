@@ -26,6 +26,10 @@ def _model_to_dict(model: Any) -> dict[str, Any]:
     return {column.name: getattr(model, column.name) for column in model.__table__.columns}
 
 
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 class ClientRepository:
     def __init__(self, db_path: Path = DEFAULT_DATABASE_PATH) -> None:
         self.db_path = db_path
@@ -113,6 +117,15 @@ class ClientRepository:
             "channel": str(channel or "whatsapp").strip().lower(),
         }
         with get_session(self.db_path) as session:
+            previous = (
+                session.query(LotoiaClient).filter(LotoiaClient.phone == normalized_phone).one_or_none()
+            )
+            if previous is not None and previous.plan == plan_key:
+                # Renovação mensal: não repete a fase inicial de 7 dias nem perde dias já pagos.
+                values["data_inicio"] = _as_utc(previous.data_inicio)
+                paid_until = _as_utc(previous.data_expiracao)
+                if previous.status == "ativo" and paid_until > now:
+                    values["data_expiracao"] = paid_until + timedelta(days=resolved_duration)
             backend = session.bind.dialect.name if session.bind is not None else "sqlite"
             if backend == "postgresql":
                 stmt = pg_insert(LotoiaClient).values(**values)

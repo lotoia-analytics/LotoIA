@@ -115,7 +115,7 @@ export async function createPixCharge(
       billingType: "PIX",
       value: Number(valor.toFixed(2)),
       dueDate: formatDueDate(),
-      description: `LotoIA — Plano Completo (7 dias + 12 meses)`,
+      description: `LotoIA — Plano Completo (mensal, 30 dias)`,
       externalReference: `lotoia:${plano}:${phone}`,
     }),
   });

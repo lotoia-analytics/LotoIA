@@ -18,12 +18,12 @@ export const PLANS: Plan[] = [
   {
     id: "completo",
     name: "Completo",
-    price: 99.9,
+    price: 12.9,
     formats: "15D (7 dias) → 15D + 20D",
     formatoMax: 20,
     trialDays: 7,
-    fullAccessDays: 365,
-    subscriptionDays: 372,
+    fullAccessDays: 23,
+    subscriptionDays: 30,
     dailyGames: 30,
   },
 ];

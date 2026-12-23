@@ -95,7 +95,7 @@ def effective_formats_label(client: Mapping[str, Any]) -> str:
 def subscription_duration_days(plan: str | None) -> int:
     plan_key = resolve_plan_for_activation(plan)
     plan_config = PLANS[plan_key]
-    return int(plan_config.get("subscription_days", 372) or 372)
+    return int(plan_config.get("subscription_days", 30) or 30)
 
 
 def enrich_client_entitlements(client: Mapping[str, Any]) -> dict[str, Any]:

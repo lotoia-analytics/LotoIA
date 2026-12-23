@@ -160,7 +160,7 @@ def _build_phase_summary(*, formato_maximo: int, formats: str, trial_days: int) 
         return (
             f"📌 Fase inicial — {trial_days} dia(s) restante(s)\n"
             "Formatos: 15D (30 jogos/dia)\n"
-            "Depois libera 15D + 20D por 12 meses."
+            "Depois libera 15D + 20D."
         )
     if formato_maximo > 15:
         return f"Formatos: {formats}\nAté 30 jogos por dia."

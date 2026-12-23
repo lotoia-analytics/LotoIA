@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from lotoia.clients.constants import PLAN_PRICE_LABEL
+
 MENU_CURIOSO = (
     "👋 Olá! Sou a LotoIA.\n"
     "Análise estatística real da Lotofácil.\n\n"
@@ -20,16 +22,16 @@ CONFERIR_PROMPT = (
 
 GERAR_CURIOSO_MESSAGE = (
     "🎯 Para gerar jogos seja assinante LotoIA!\n\n"
-    "📊 Plano Completo — R$99,90\n"
-    "7 dias (15D) + 12 meses (15D + 20D)\n"
+    f"📊 Plano Completo — {PLAN_PRICE_LABEL}\n"
+    "7 dias iniciais (15D), depois 15D + 20D\n"
     "👉 www.lotoia.chat\n\n"
     "Após assinar, volte aqui e gere seus jogos direto no Messenger. 🚀"
 )
 
 PLANOS_MESSAGE = (
-    "📊 Plano LotoIA Completo — R$99,90\n\n"
+    f"📊 Plano LotoIA Completo — {PLAN_PRICE_LABEL}\n\n"
     "• 7 primeiros dias: 30 jogos/dia em 15D\n"
-    "• Depois: 30 jogos/dia em 15D + 20D por 12 meses\n\n"
+    "• Depois: 30 jogos/dia em 15D + 20D\n\n"
     "👉 www.lotoia.chat"
 )
 

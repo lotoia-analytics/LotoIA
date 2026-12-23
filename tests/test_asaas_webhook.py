@@ -123,7 +123,7 @@ def test_asaas_webhook_activates_client_on_payment_received(isolated_db: Path) -
         "event": "PAYMENT_RECEIVED",
         "payment": {
             "id": "pay_test_001",
-            "value": 99.90,
+            "value": 12.90,
             "externalReference": "lotoia:completo:5566992358330",
             "customer": "cus_test",
         },
@@ -157,7 +157,7 @@ def test_asaas_webhook_is_idempotent_by_payment_id(isolated_db: Path) -> None:
         "event": "PAYMENT_RECEIVED",
         "payment": {
             "id": "pay_test_dup",
-            "value": 99.90,
+            "value": 12.90,
             "externalReference": "lotoia:basico:5566996158937",
         },
     }
