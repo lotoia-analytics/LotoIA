@@ -15,6 +15,7 @@ from lotoia.operations.lot_cards import LotCards, LotCheck
 NOW = datetime(2026, 12, 22, tzinfo=UTC)
 DRAWN = tuple(range(1, 16))
 
+PRIZES = {11: 7.0, 12: 14.0}
 
 def _card(hits: int) -> tuple[int, ...]:
     """Cartão de 15 dezenas com esse número de acertos contra DRAWN."""
@@ -52,7 +53,7 @@ def test_headline_without_prize_and_without_checks() -> None:
     assert result_headline(None) == "Nenhum lote conferido ainda."
     result = latest_result([_lot(1, (10,))], {1: _check(1, 100, (10,))})
     assert result_headline(result) == "Nenhum cartão premiado."
-    assert "lotoia-hero-chart" not in hero_html(result, DRAWN, 100)
+    assert "lotoia-hero-chart" not in hero_html(result, DRAWN, 100, PRIZES)
     one = latest_result([_lot(1, (11,))], {1: _check(1, 100, (11,))})
     assert result_headline(one) == "1 cartão premiado, com 11 acertos."
 
@@ -60,15 +61,24 @@ def test_headline_without_prize_and_without_checks() -> None:
 def test_prized_card_marks_exactly_the_drawn_numbers() -> None:
     result = latest_result([_lot(1, (12, 8))], {1: _check(1, 100, (12, 8))})
     assert result is not None
-    html = prized_cards_html(result, DRAWN)
+    html = prized_cards_html(result, DRAWN, PRIZES)
     assert html.count("lotoia-ball-hit") == 12
     assert html.count("lotoia-prized") == 1
+    assert "R$ 14,00" in html
+
+
+def test_hero_sums_the_prizes_and_never_shows_an_unknown_value_as_zero() -> None:
+    result = latest_result([_lot(1, (12, 11, 9))], {1: _check(1, 100, (12, 11, 9))})
+    assert "Valor do prêmio: R$ 21,00" in hero_html(result, DRAWN, 100, PRIZES)
+    assert "Valor do prêmio a divulgar" in hero_html(result, DRAWN, 100, {})
+    nothing = latest_result([_lot(1, (9,))], {1: _check(1, 100, (9,))})
+    assert "Valor do prêmio" not in hero_html(nothing, DRAWN, 100, PRIZES)
 
 
 def test_hero_shows_newer_official_contest_only_when_it_differs() -> None:
     result = latest_result([_lot(1, (11,))], {1: _check(1, 100, (11,))})
-    assert "Último concurso oficial" not in hero_html(result, DRAWN, 100)
-    assert "Último concurso oficial: 101" in hero_html(result, DRAWN, 101)
+    assert "Último concurso oficial" not in hero_html(result, DRAWN, 100, PRIZES)
+    assert "Último concurso oficial: 101" in hero_html(result, DRAWN, 101, PRIZES)
 
 
 def test_waiting_lots_and_their_message() -> None:

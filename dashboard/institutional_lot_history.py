@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any
 
 import pandas as pd
@@ -14,8 +14,10 @@ from dashboard.institutional_lot_coverage import (
     cached_lots,
     lot_label,
 )
+from lotoia.operations.contest_prizes import load_contest_prizes
 from lotoia.operations.lot_cards import LotCards, LotCheck, load_latest_checks
 from lotoia.statistics.lot_report import PRIZE_HITS
+from lotoia.statistics.prize_value import card_prize, format_brl, total_prize
 
 PRIZED = "Premiado"
 NO_PRIZE = "Sem prêmio"
@@ -28,12 +30,28 @@ def cached_checks(_db_path: Any) -> dict[int, LotCheck]:
     return load_latest_checks(_db_path)
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def cached_prizes(
+    _db_path: Any, contests: tuple[int, ...]
+) -> dict[int, dict[int, float]]:
+    return load_contest_prizes(_db_path, contests=contests)
+
+
 # Sem isto o número sai com separador de milhar.
 PLAIN_CONTEST = {"Concurso": st.column_config.NumberColumn(format="%d")}
 
 
 def prized_count(check: LotCheck) -> int:
     return sum(value >= PRIZE_HITS for value in check.hits)
+
+
+def lot_prize(
+    lot: LotCards, check: LotCheck, prizes: Mapping[int, float]
+) -> float | None:
+    """Soma dos prêmios do lote no concurso em que ele foi conferido."""
+    return total_prize(
+        card_prize(lot.card_size, hits, prizes) for hits in check.hits
+    )
 
 
 def lot_situation(
@@ -62,7 +80,10 @@ def early_check_warning(
 
 
 def history_rows(
-    lots: list[LotCards], checks: dict[int, LotCheck], checkable: Collection[int]
+    lots: list[LotCards],
+    checks: dict[int, LotCheck],
+    checkable: Collection[int],
+    prizes: Mapping[int, Mapping[int, float]],
 ) -> list[dict[str, Any]]:
     """Uma linha por lote, do mais novo ao mais antigo."""
     rows = []
@@ -83,12 +104,19 @@ def history_rows(
                 "Melhor prêmio": best_prize(max(check.hits, default=0))
                 if check
                 else "—",
+                "Valor do prêmio": format_brl(
+                    lot_prize(lot, check, prizes.get(check.contest, {}))
+                )
+                if check and prized_count(check)
+                else "—",
             }
         )
     return rows
 
 
-def card_rows(lot: LotCards, check: LotCheck | None) -> list[dict[str, Any]]:
+def card_rows(
+    lot: LotCards, check: LotCheck | None, prizes: Mapping[int, float]
+) -> list[dict[str, Any]]:
     """Todos os cartões antes da conferência; depois dela, só os premiados."""
     hits = check.hits if check and len(check.hits) == len(lot.cards) else None
     rows = []
@@ -101,12 +129,18 @@ def card_rows(lot: LotCards, check: LotCheck | None) -> list[dict[str, Any]]:
         }
         if hits:
             row["Acertos"] = hits[index]
+            row["Valor do prêmio"] = format_brl(
+                card_prize(len(card), hits[index], prizes)
+            )
         rows.append(row)
     return rows
 
 
 def _render_lot_cards(
-    lots: list[LotCards], checks: dict[int, LotCheck], key: str
+    lots: list[LotCards],
+    checks: dict[int, LotCheck],
+    prizes: Mapping[int, Mapping[int, float]],
+    key: str,
 ) -> None:
     by_id = {lot.lot_id: lot for lot in lots}
     lot = by_id[
@@ -118,19 +152,25 @@ def _render_lot_cards(
         )
     ]
     check = checks.get(lot.lot_id)
+    contest_prizes = prizes.get(check.contest, {}) if check else {}
     if check:
+        value = (
+            f" Valor do prêmio: {format_brl(lot_prize(lot, check, contest_prizes))}."
+            if prized_count(check)
+            else ""
+        )
         st.caption(
             f"{prized_count(check)} premiado(s) de {len(lot.cards)} cartões, no "
-            f"concurso {check.contest}."
+            f"concurso {check.contest}.{value}"
         )
-    rows = card_rows(lot, check)
+    rows = card_rows(lot, check, contest_prizes)
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
     else:
         st.info("Nenhum cartão premiado neste lote.")
     st.download_button(
         "Baixar todos os cartões do lote (CSV)",
-        pd.DataFrame(card_rows(lot, None)).to_csv(index=False, sep=";").encode("utf-8-sig"),
+        pd.DataFrame(card_rows(lot, None, {})).to_csv(index=False, sep=";").encode("utf-8-sig"),
         file_name=f"lote_{lot.lot_id}.csv",
         mime="text/csv",
         key=f"{key}_download",
@@ -144,6 +184,7 @@ def render_history_page(db_path: Any, checkable: Collection[int]) -> None:
     if not lots:
         st.info("Nenhum lote gravado. Gere um lote em Gerar Jogos.")
         return
+    prizes = cached_prizes(db_path, tuple(sorted({c.contest for c in checks.values()})))
     columns = st.columns(4)
     columns[0].metric("Lotes", len(lots))
     prized_lots = sum(prized_count(check) > 0 for check in checks.values())
@@ -181,10 +222,10 @@ def render_history_page(db_path: Any, checkable: Collection[int]) -> None:
         st.info("Nenhum lote com esses filtros.")
         return
     st.dataframe(
-        pd.DataFrame(history_rows(chosen, checks, checkable)),
+        pd.DataFrame(history_rows(chosen, checks, checkable, prizes)),
         hide_index=True,
         use_container_width=True,
         height=420,
         column_config=PLAIN_CONTEST,
     )
-    _render_lot_cards(chosen, checks, "history")
+    _render_lot_cards(chosen, checks, prizes, "history")

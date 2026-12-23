@@ -103,6 +103,15 @@ class CaixaApiClient:
             "numero": payload.get("concurso"),
             "dataApuracao": payload.get("data"),
             "listaDezenas": payload.get("dezenas"),
+            "listaRateioPremio": [
+                {
+                    "descricaoFaixa": row.get("descricao"),
+                    "faixa": row.get("faixa"),
+                    "numeroDeGanhadores": row.get("ganhadores"),
+                    "valorPremio": row.get("valorPremio"),
+                }
+                for row in payload.get("premiacoes") or []
+            ],
             "source": "loteriascaixa-api",
         }
 
