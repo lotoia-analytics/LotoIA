@@ -58,6 +58,7 @@ INSTITUTIONAL_ALLOWED_PAGES: frozenset[str] = frozenset(
         "conference",
         "history_institutional",
         "structural_coverage",
+        "contest_queries",
         "restricted_controlled_cleanup",
     }
 )
@@ -74,6 +75,7 @@ OFFICIAL_SIDEBAR_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Consulta",
         (
+            ("Consultas", "contest_queries"),
             ("Cobertura", "structural_coverage"),
             ("Histórico", "history_institutional"),
         ),
@@ -301,6 +303,7 @@ PENDING_ROUTE_ROWS: tuple[dict[str, str], ...] = (
 CONSTITUTIONAL_LABELS: tuple[str, ...] = (
     "Gerar Jogos",
     "Conferir Resultados",
+    "Consultas",
     "Cobertura",
     "Histórico",
     "Painel Inicial",

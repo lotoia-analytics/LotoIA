@@ -77,6 +77,7 @@ from lotoia.statistics.hit_counts import decompose_hit_counts
 from dashboard.institutional_governance import (
     render_governance_read_only_page,
 )
+from dashboard.institutional_contest_queries import render_contest_queries_page
 from dashboard.institutional_home import (
     hero_html,
     latest_result,
@@ -86,6 +87,7 @@ from dashboard.institutional_home import (
     waiting_message,
 )
 from dashboard.institutional_theme import PANEL_CSS
+from dashboard.institutional_lotteries import render_lottery_strip
 from dashboard.institutional_lot_history import (
     WAITING,
     cached_checks,
@@ -488,6 +490,7 @@ PAGE_TARGETS = {
     "Cobertura Estrutural": "structural_coverage",
     "Cobertura Nova": "structural_coverage",
     "Cobertura": "structural_coverage",
+    "Consultas": "contest_queries",
     "Simulação Institucional / Backtesting": "conference",
     "Replay institucional": "institutional_replay",
     "Benchmark resumido": "structural_coverage",
@@ -7328,6 +7331,8 @@ def _render_home_page(snapshot: dict[str, Any]) -> None:
         hero_html(result, drawn, latest_contest, prizes), unsafe_allow_html=True
     )
 
+    render_lottery_strip(DB_PATH)
+
     if monitored_contest.get("sync_status") == "SYNC_DIVERGENCE":
         st.warning(str(monitored_contest.get("sync_message") or ""))
     elif monitored_contest.get("sync_status") == "EMPTY":
@@ -7444,6 +7449,8 @@ def main() -> None:
         _render_restricted_controlled_cleanup_page(snapshot)
     elif page == "structural_coverage":
         _render_cobertura_estrutural_page(snapshot)
+    elif page == "contest_queries":
+        render_contest_queries_page()
     else:
         _render_fallback_page(snapshot)
 

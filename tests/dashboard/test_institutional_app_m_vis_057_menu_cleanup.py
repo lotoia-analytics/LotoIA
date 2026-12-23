@@ -29,9 +29,9 @@ REMOVED_SIDEBAR_LABELS = (
 )
 
 
-def test_official_sidebar_menu_has_five_items() -> None:
+def test_official_sidebar_menu_has_six_items() -> None:
     page_ids = route_inventory.official_sidebar_page_ids()
-    assert len(page_ids) == 5
+    assert len(page_ids) == 6
     assert page_ids <= route_inventory.INSTITUTIONAL_ALLOWED_PAGES
 
 

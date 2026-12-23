@@ -22,14 +22,15 @@ MENU_LABELS = (
     "Painel Inicial",
     "Gerar Jogos",
     "Conferir Resultados",
+    "Consultas",
     "Cobertura",
     "Histórico",
 )
 
 
-def test_official_sidebar_menu_has_five_items() -> None:
+def test_official_sidebar_menu_has_six_items() -> None:
     page_ids = route_inventory.official_sidebar_page_ids()
-    assert len(page_ids) == 5
+    assert len(page_ids) == 6
     assert "governance_read_only" not in page_ids
     assert "restricted_controlled_cleanup" not in page_ids
     assert page_ids <= route_inventory.INSTITUTIONAL_ALLOWED_PAGES
