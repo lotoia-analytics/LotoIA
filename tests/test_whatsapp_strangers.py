@@ -40,7 +40,7 @@ def _receive(db_path: Path, jid: str, text: str, message_id: str) -> tuple[dict,
 def db_path(tmp_path: Path) -> Path:
     path = tmp_path / "lotoia.db"
     ClientRepository(path).activate_client(
-        phone="5511999999999", plan="completo", valor_pago=12.90, name="Ana"
+        phone="5511999999999", plan="completo", valor_pago=9.90, name="Ana"
     )
     return path
 

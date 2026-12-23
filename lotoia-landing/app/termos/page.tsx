@@ -33,9 +33,9 @@ export default function TermosPage() {
         <ul className="list-disc space-y-1 pl-5">
           {PLANS.map((plan) => (
             <li key={plan.id}>
-              {plan.name}: R$ {plan.price.toFixed(2).replace(".", ",")} por mês — {plan.formats}. Cada
-              pagamento libera {plan.subscriptionDays} dias de acesso. Na primeira assinatura, os 7
-              dias iniciais são em 15D e, em seguida, 15D + 20D (até 30 jogos/dia).
+              {plan.name}: R$ {plan.price.toFixed(2).replace(".", ",")} por mês, com até{" "}
+              {plan.dailyGames} jogos por dia, de 15 dezenas. Cada pagamento libera{" "}
+              {plan.subscriptionDays} dias de acesso.
             </li>
           ))}
         </ul>
@@ -43,7 +43,6 @@ export default function TermosPage() {
           Não há renovação nem cobrança automática: para continuar, o cliente faz um novo pagamento
           no site. Se pagar antes do vencimento, os dias restantes são mantidos.
         </p>
-        <p>Cada plano inclui até 30 jogos por dia no período contratado, conforme descrição no site.</p>
         <p>
           Teste grátis: {FREE_TRIAL.games} jogos de 15 dezenas pelo WhatsApp, por {FREE_TRIAL.hours}{" "}
           horas ou até sair o resultado do concurso dos jogos recebidos, o que acontecer por último.

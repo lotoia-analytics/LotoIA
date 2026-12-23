@@ -4,10 +4,6 @@ export type Plan = {
   id: PlanId;
   name: string;
   price: number;
-  formats: string;
-  formatoMax: number;
-  trialDays: number;
-  fullAccessDays: number;
   subscriptionDays: number;
   dailyGames: number;
 };
@@ -17,12 +13,8 @@ export const OFFICIAL_PLAN_IDS: PlanId[] = ["completo"];
 export const PLANS: Plan[] = [
   {
     id: "completo",
-    name: "Completo",
-    price: 12.9,
-    formats: "15D (7 dias) → 15D + 20D",
-    formatoMax: 20,
-    trialDays: 7,
-    fullAccessDays: 23,
+    name: "LotoIA",
+    price: 9.9,
     subscriptionDays: 30,
     dailyGames: 30,
   },

@@ -22,16 +22,16 @@ CONFERIR_PROMPT = (
 
 GERAR_CURIOSO_MESSAGE = (
     "🎯 Para gerar jogos seja assinante LotoIA!\n\n"
-    f"📊 Plano Completo — {PLAN_PRICE_LABEL}\n"
-    "7 dias iniciais (15D), depois 15D + 20D\n"
+    f"📊 Plano LotoIA — {PLAN_PRICE_LABEL}\n"
+    "Até 30 jogos por dia, de 15 dezenas\n"
     "👉 www.lotoia.chat\n\n"
     "Após assinar, volte aqui e gere seus jogos direto no Messenger. 🚀"
 )
 
 PLANOS_MESSAGE = (
-    f"📊 Plano LotoIA Completo — {PLAN_PRICE_LABEL}\n\n"
-    "• 7 primeiros dias: 30 jogos/dia em 15D\n"
-    "• Depois: 30 jogos/dia em 15D + 20D\n\n"
+    f"📊 Plano LotoIA — {PLAN_PRICE_LABEL}\n\n"
+    "• Até 30 jogos por dia, de 15 dezenas\n"
+    "• Acesso por 30 dias, sem cobrança automática\n\n"
     "👉 www.lotoia.chat"
 )
 
@@ -45,6 +45,6 @@ def menu_cliente_ativo(*, nome: str, plano: str, jogos_hoje: int, saldo_hoje: in
         "📈 FREQUENTES  → dezenas que mais saem\n"
         "🏆 SCORE       → desempenho do núcleo LotoIA\n"
         "🔍 CONFERIR    → confira qualquer jogo\n"
-        "🎯 GERAR       → ex: 1015D, 5x15D, 520D\n\n"
-        f"Plano: LotoIA Completo | Jogos hoje: {jogos_hoje}/30 | Saldo: {saldo_hoje}"
+        "🎯 GERAR       → ex: 10 ou 5x15D\n\n"
+        f"Plano: LotoIA | Jogos hoje: {jogos_hoje}/30 | Saldo: {saldo_hoje}"
     )
