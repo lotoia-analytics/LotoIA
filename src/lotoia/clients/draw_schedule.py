@@ -64,6 +64,17 @@ def bets_close(draw: datetime) -> datetime:
     return draw - BETS_CLOSE_BEFORE
 
 
+def next_open_draw(now: datetime | None = None) -> datetime:
+    """Primeiro sorteio previsto que ainda aceita apostas simples."""
+    now = now or _now()
+    day = now.astimezone(SAO_PAULO).date()
+    while True:
+        draw = scheduled_draw(day)
+        if draw is not None and now < bets_close(draw):
+            return draw
+        day += timedelta(days=1)
+
+
 def _closed_without_result(latest_draw: date, now: datetime) -> bool:
     """Diz se as apostas do próximo concurso do banco já fecharam, com ou sem o sorteio feito."""
     today = now.astimezone(SAO_PAULO).date()
