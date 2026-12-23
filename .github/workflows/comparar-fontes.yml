@@ -1,0 +1,29 @@
+name: comparar-fontes
+
+# Medição temporária: roda só quando este ramo recebe um push. Não vai para a main.
+on:
+  push:
+    branches:
+      - claude/comparar-fontes
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparar-fontes
+  cancel-in-progress: true
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install psycopg2-binary==2.9.10
+      - env:
+          APILOTERIAS_TOKEN: ${{ secrets.APILOTERIAS_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python scripts/ops/comparar_fontes.py
