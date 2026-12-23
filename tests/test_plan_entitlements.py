@@ -63,7 +63,18 @@ def test_completo_trial_phase_allows_only_15d(db_path: Path) -> None:
     assert validate_request("5511999999999", 15, 5, db_path=db_path).ok is True
 
 
-def test_completo_after_trial_allows_15_and_20d(db_path: Path) -> None:
+def test_completo_only_releases_15d_for_now(db_path: Path) -> None:
+    client = _activate(db_path)
+    _set_started_days_ago(db_path, int(client["id"]), 8)
+    assert validate_request("5511999999999", 15, 5, db_path=db_path).ok is True
+    blocked = validate_request("5511999999999", 20, 5, db_path=db_path)
+    assert blocked.error_code == "FORMAT_NOT_ALLOWED"
+
+
+def test_completo_after_trial_allows_15_and_20d_when_released(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lotoia.clients.plan_entitlements.MAX_CLIENT_FORMATO", 20)
     client = _activate(db_path)
     _set_started_days_ago(db_path, int(client["id"]), 8)
     refreshed = ClientRepository(db_path).get_by_phone("5511999999999")
@@ -120,6 +131,6 @@ def test_validate_request_daily_limit_reached(db_path: Path) -> None:
     _set_started_days_ago(db_path, int(client["id"]), 8)
     repository = ClientRepository(db_path)
     repository.increment_daily_usage(int(client["id"]), quantidade=DAILY_LIMIT)
-    result = validate_request("5511999999999", 20, 1, db_path=db_path)
+    result = validate_request("5511999999999", 15, 1, db_path=db_path)
     assert result.ok is False
     assert result.error_code == "DAILY_LIMIT_REACHED"
