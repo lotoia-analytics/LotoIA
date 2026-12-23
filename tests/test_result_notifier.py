@@ -76,9 +76,9 @@ def _order(
     )
 
 
-def _notify(db_path: Path, evolution: _Evolution | None = None) -> list[str]:
+def _notify(db_path: Path, evolution: _Evolution | None = None, now: datetime | None = None) -> list[str]:
     evolution = evolution or _Evolution()
-    notify_contest_results(db_path=db_path, evolution_client=evolution)
+    notify_contest_results(db_path=db_path, evolution_client=evolution, now=now)
     return [message for _, message in evolution.sent]
 
 
@@ -105,7 +105,7 @@ def test_trial_gets_hits_and_invitation_before_it_ends(db_path: Path) -> None:
     client = start_trial(PHONE, db_path=db_path)
     _order(db_path, int(client["id"]), NINE_HITS, FOURTEEN_HITS)
     _draw(db_path)
-    message, share_text = _notify(db_path)
+    message, share_text = _notify(db_path, now=datetime.now(UTC) + timedelta(hours=2))
     assert "Jogo 01: 9 acertos\nJogo 02: 14 acertos 🏆" in message
     assert "valor do prêmio ainda não foi divulgado" in message
     assert "R$" not in share_text
@@ -146,7 +146,7 @@ def test_two_orders_keep_the_numbering_the_client_received(db_path: Path) -> Non
     _order(db_path, client_id, NINE_HITS)
     _order(db_path, client_id, FOURTEEN_HITS)
     _draw(db_path)
-    message, _ = _notify(db_path)
+    message, _ = _notify(db_path, now=datetime.now(UTC) + timedelta(hours=2))
     assert message.count("Pedido de ") == 2
     assert "Jogo 01: 9 acertos" in message
     assert "Jogo 01: 14 acertos 🏆" in message
@@ -163,6 +163,46 @@ def test_winner_gets_the_prize_value_and_a_text_to_forward(db_path: Path) -> Non
     assert "Valor do prêmio: R$ 1.693,19" in message
     assert "14 acertos" in share_text and "R$ 1.693,19" in share_text
     assert TRIAL_LINK in share_text
+    assert _notify(db_path) == []
+
+
+def test_winner_waits_up_to_one_hour_for_the_prize_value(db_path: Path) -> None:
+    other = "5565999990002"
+    _order(db_path, _subscriber(db_path), FOURTEEN_HITS)
+    _order(db_path, _subscriber(db_path, other), NINE_HITS, phone=other)
+    _draw(db_path)
+    start = datetime.now(UTC)
+    (message,) = _notify(db_path, now=start)
+    assert "Seu melhor jogo fez 9 acertos" in message
+
+    _draw(db_path)  # Gravar de novo o mesmo resultado não recomeça a espera.
+    assert _notify(db_path, now=start + timedelta(minutes=50)) == []
+    message, _ = _notify(db_path, now=start + timedelta(minutes=61))
+    assert "valor do prêmio ainda não foi divulgado" in message
+    assert _notify(db_path, now=start + timedelta(minutes=70)) == []
+
+
+def test_winner_gets_one_notice_when_the_value_comes_in_time(db_path: Path) -> None:
+    _order(db_path, _subscriber(db_path), FOURTEEN_HITS)
+    _draw(db_path)
+    start = datetime.now(UTC)
+    assert _notify(db_path, now=start) == []
+    _draw(db_path, prizes={14: 1658.19})
+    message, _ = _notify(db_path, now=start + timedelta(minutes=30))
+    assert "Valor do prêmio: R$ 1.658,19" in message
+
+
+def test_trial_with_a_prize_ends_only_after_the_value(db_path: Path) -> None:
+    client = start_trial(PHONE, db_path=db_path)
+    _order(db_path, int(client["id"]), FOURTEEN_HITS)
+    _draw(db_path)
+    _expire(db_path)
+    evolution = _Evolution()
+    assert close_finished_trials(db_path=db_path, evolution_client=evolution)["waiting_result"] == 1
+    assert _notify(db_path) == evolution.sent == []
+    _draw(db_path, prizes={14: 1658.19})
+    assert close_finished_trials(db_path=db_path, evolution_client=evolution)["closed"] == 1
+    assert "R$ 1.658,19" in evolution.sent[0][1]
     assert _notify(db_path) == []
 
 
