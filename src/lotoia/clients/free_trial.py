@@ -32,6 +32,7 @@ from lotoia.clients.result_notifier import (
     notify_contest_results,
     release_notice,
     send_report,
+    waits_for_prize,
 )
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -213,14 +214,23 @@ def close_finished_trials(
         if len(available) < len(contests) and current < expires_utc + RESULT_WAIT_LIMIT:
             summary["waiting_result"] += 1
             continue
+        built = {
+            contest: report
+            for contest in available
+            if (report := build_hits_report(client_id=client_id, contest=contest, db_path=db_path))
+        }
+        if any(
+            waits_for_prize(report, contest, db_path=db_path, now=current) for contest, report in built.items()
+        ):
+            summary["waiting_result"] += 1
+            continue
         if not _set_status(db_path, client_id, current="ativo", new="expirado"):
             continue
         # Só entram aqui os concursos cujos acertos ainda não foram enviados.
         reports = {
             contest: report
-            for contest in available
-            if (report := build_hits_report(client_id=client_id, contest=contest, db_path=db_path))
-            and claim_notice(client_id, contest, db_path=db_path)
+            for contest, report in built.items()
+            if claim_notice(client_id, contest, db_path=db_path)
         }
         message = "\n\n".join([*(report.text for report in reports.values()), TRIAL_ENDED_MESSAGE])
         share_text = next((report.share_text for report in reports.values() if report.share_text), None)
