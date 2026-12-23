@@ -59,6 +59,7 @@ python -m lotoia --help
 ```
 src/lotoia/        # All business logic (264+ modules)
 backend/           # FastAPI routes (main.py entry point)
+backend/panel/     # New admin panel: API with login + no-build web UI (ADR 054)
 dashboard/         # Streamlit UIs (institutional_app.py, public_app.py)
 tests/             # pytest suite
 scripts/           # Utility CLI tools (init_database.py, etc.)

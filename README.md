@@ -72,6 +72,7 @@ O LotoIA é uma plataforma estatística institucional que combina:
 ```text
 LotoIA/
 ├── backend/              API FastAPI (endpoints HTTP)
+├── backend/panel/        Painel novo, com login (ADR 054)
 ├── dashboard/            Interface Streamlit institucional
 ├── data/                 Dados brutos, processados e externos
 ├── docs/                 Documentação técnica

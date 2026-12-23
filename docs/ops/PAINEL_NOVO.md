@@ -1,0 +1,43 @@
+# Painel novo (ADR 054)
+
+Código em `backend/panel/`. A tela fica em `backend/panel/web/` e não precisa ser
+construída: o servidor entrega os arquivos como estão.
+
+## Publicar no Railway, ao lado do painel atual
+
+Criar um serviço a partir deste repositório, branch `main`, e em **Settings**:
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `python -m uvicorn backend.panel.app:app --host 0.0.0.0 --port $PORT` |
+| Healthcheck Path | `/health` |
+| Healthcheck Timeout | 300 s |
+| Restart Policy | On Failure, 5 tentativas |
+
+Variáveis: as mesmas do serviço do painel atual, por referência. Precisa de
+`DATABASE_URL` e respeita `LOTOIA_LEI15_CORE_002_GENERATION_ENABLED`. Com
+`LOTOIA_ADMIN_EMAIL` e `LOTOIA_ADMIN_PASSWORD`, cria o primeiro usuário se não houver
+nenhum.
+
+O serviço recusa subir na nuvem sem PostgreSQL.
+
+## Voltar atrás
+
+Desligar o serviço novo. O painel atual não depende dele, e os lotes gerados no novo
+continuam no banco e aparecem no atual.
+
+## Rodar para testar
+
+```bash
+DATABASE_URL=postgresql+psycopg2://... python -m uvicorn backend.panel.app:app --port 8600
+python -m pytest tests/panel
+```
+
+## Segurança
+
+- Cinco senhas erradas em 15 minutos travam aquele endereço; sessenta, de qualquer
+  origem, travam o login de todos pelo mesmo tempo. A contagem fica na memória e zera
+  quando o serviço reinicia.
+- Encerrar todas as sessões: `UPDATE auth_sessions SET status = 'ended' WHERE
+  runtime_origin = 'painel_novo'`.
