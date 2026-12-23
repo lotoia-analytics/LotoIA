@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from lotoia.clients.constants import OFFICIAL_LANDING_HOST, VALID_QUANTITIES
+from lotoia.clients.constants import OFFICIAL_LANDING_HOST, PLAN_PRICE_LABEL, SUBSCRIBE_LINE, VALID_QUANTITIES
 from lotoia.clients.free_trial import TRIAL_ENDED_MESSAGE, TRIAL_GAMES_USED_MESSAGE, is_trial_client
 from lotoia.clients.interactive_menu import is_format_allowed_for_client
 from lotoia.clients.plan_entitlements import (
@@ -39,6 +39,12 @@ def _format_expiration(value: datetime | date | str | None) -> str:
     return str(value)[:10]
 
 
+def _renew_line(phone: str) -> str:
+    if str(phone).startswith("m:"):  # No Messenger não há assinatura pela conversa.
+        return f"Acesse {OFFICIAL_LANDING_HOST} para renovar."
+    return f"Para renovar por {PLAN_PRICE_LABEL}, responda *ASSINAR*."
+
+
 def validate_request(
     phone: str,
     formato: int | None,
@@ -53,8 +59,7 @@ def validate_request(
             ok=False,
             error_code="CLIENT_NOT_FOUND",
             message=(
-                "Número não cadastrado.\n"
-                f"Acesse {OFFICIAL_LANDING_HOST} para assinar."
+                f"Número não cadastrado.\n{SUBSCRIBE_LINE}"
             ),
         )
 
@@ -77,7 +82,7 @@ def validate_request(
             error_code="PLAN_EXPIRED",
             message=(
                 f"Seu plano expirou em {_format_expiration(client.get('data_expiracao'))}.\n"
-                f"Acesse {OFFICIAL_LANDING_HOST} para renovar."
+                + _renew_line(phone)
             ),
             client=client,
         )
@@ -92,7 +97,7 @@ def validate_request(
                 error_code="PLAN_EXPIRED",
                 message=(
                     f"Seu plano expirou em {_format_expiration(expiration)}.\n"
-                    f"Acesse {OFFICIAL_LANDING_HOST} para renovar."
+                    + _renew_line(phone)
                 ),
                 client=client,
             )

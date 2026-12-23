@@ -110,7 +110,7 @@ def test_trial_gets_hits_and_invitation_before_it_ends(db_path: Path) -> None:
     assert "valor do prêmio ainda não foi divulgado" in message
     assert "R$" not in share_text
     assert "1 jogo premiado" in message
-    assert "Assine por R$9,90 por mês" in message
+    assert "Para assinar por R$9,90 por mês, responda *ASSINAR*" in message
 
     evolution = _Evolution()
     close_finished_trials(
@@ -137,7 +137,7 @@ def test_expired_subscriber_is_invited_to_subscribe(db_path: Path) -> None:
     _draw(db_path)
     _expire(db_path)
     (message,) = _notify(db_path)
-    assert "Assine por" in message
+    assert "Para assinar por" in message
     assert "Tente a sorte novamente" not in message
 
 

@@ -49,6 +49,7 @@ from lotoia.clients.interactive_menu import (
 from lotoia.clients.message_parser import parse_whatsapp_message
 from lotoia.clients.draw_schedule import resolve_open_contest
 from lotoia.clients.result_conference_service import ResultConferenceService, parse_contest_number
+from lotoia.clients.subscription import SubscriptionFlow
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.clients.repository import ClientRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
@@ -298,6 +299,11 @@ def generate_whatsapp_games(
     return games, generation_event
 
 
+def _mask_digits(text: str) -> str:
+    """Quem está assinando pode mandar o CPF fora de hora; ele não vai para os registros."""
+    return re.sub(r"\d", "#", text)
+
+
 def _resolve_reply_phone(repository: ClientRepository, phone: str) -> str:
     client = repository.get_by_phone(phone)
     if client:
@@ -353,6 +359,10 @@ def process_whatsapp_webhook(
     reply_phone = _resolve_reply_phone(repository, phone)
     client_status = repository.get_client_status(phone)
     selection_id = str(extracted.get("selection_id") or "")
+    subscription = SubscriptionFlow(reply_phone, client=client_status, db_path=db_path).handle(text)
+    if subscription is not None:
+        return subscription
+
     result_conference = ResultConferenceService(db_path)
     state_repo = WhatsAppStateRepository(db_path)
     contest_number = parse_contest_number(text)
@@ -432,7 +442,7 @@ def process_whatsapp_webhook(
             state_repo.set_awaiting_concurso(reply_phone)
         except Exception as exc:  # noqa: BLE001 - prompt must not fail on state persistence
             logger.exception("WHATSAPP_STATE_SAVE_ERROR phone=%s error=%s", reply_phone, exc)
-        logger.info("WHATSAPP_RESULTADO_PROMPT phone=%s text=%r", reply_phone, text)
+        logger.info("WHATSAPP_RESULTADO_PROMPT phone=%s text=%r", reply_phone, _mask_digits(text))
         return {
             "status": "prompt",
             "phone": reply_phone,
@@ -516,7 +526,7 @@ def process_whatsapp_webhook(
                     "phone": phone,
                     "message": build_trial_menu(saldo=int(client_status.get("saldo_hoje") or 0)),
                 }
-            logger.info("MENU_REQUEST phone=%s text=%r greeting=%s", phone, text, is_greeting(text))
+            logger.info("MENU_REQUEST phone=%s text=%r greeting=%s", phone, _mask_digits(text), is_greeting(text))
             return {
                 "status": "menu",
                 "phone": phone,
@@ -536,7 +546,7 @@ def process_whatsapp_webhook(
     validation = validate_request(phone, validation_formato, quantidade, db_path=db_path)
     if not validation.ok:
         if validation.error_code == "CLIENT_NOT_FOUND":
-            logger.warning("CLIENT_NOT_FOUND extracted_phone=%s message=%r", phone, text)
+            logger.warning("CLIENT_NOT_FOUND extracted_phone=%s message=%r", phone, _mask_digits(text))
         return {
             "status": "error",
             "error_code": validation.error_code,
@@ -712,7 +722,10 @@ def deliver_whatsapp_webhook(
                     int(result.get("formato") or 15),
                 )
         elif status == "ok" and phone and response_message:
-            delivered = _send_text_with_phone_fallback(client, phone, response_message)
+            delivered = all(
+                _send_text_with_phone_fallback(client, phone, message)
+                for message in (response_message, *(result.get("extra_messages") or ()))
+            )
         elif status in {"menu", "menu_confirm", "menu_format"} and phone and result.get("menu_bundle"):
             delivered = client.send_menu_bundle(phone, dict(result.get("menu_bundle") or {}))
             if not delivered and str(result.get("message") or "").strip():

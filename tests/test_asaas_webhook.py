@@ -106,7 +106,6 @@ def isolated_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         lambda *args, **kwargs: fake_evolution,
     )
     monkeypatch.setenv("ASAAS_WEBHOOK_TOKEN", "")
-    asaas_webhook_module._PROCESSED_PAYMENTS.clear()
     return db_path
 
 
