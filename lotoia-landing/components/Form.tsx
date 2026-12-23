@@ -169,7 +169,7 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
                 <span className="text-base font-medium text-muted"> por mês</span>
               </p>
               <p className="mt-1 text-muted">
-                {activePlan.formats} · até {activePlan.dailyGames} jogos/dia · vale por{" "}
+                Até {activePlan.dailyGames} jogos por dia, de 15 dezenas · vale por{" "}
                 {activePlan.subscriptionDays} dias, sem cobrança automática
               </p>
             </div>

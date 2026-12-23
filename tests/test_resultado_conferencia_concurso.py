@@ -397,7 +397,7 @@ def test_whatsapp_resultado_numero_concurso_sem_estado_em_memoria(isolated_resul
 
     db_path, _ = isolated_resultado_db
     phone = "5566992358331"
-    ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=12.90, name="Ana")
+    ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=9.90, name="Ana")
     result = process_whatsapp_webhook(
         {"data": {"key": {"remoteJid": f"{phone}@s.whatsapp.net", "id": "wa-direct"}, "message": {"conversation": "3709"}}},
         db_path=db_path,
@@ -411,7 +411,7 @@ def test_whatsapp_resultado_repetido_mantem_prompt_sem_erro(isolated_resultado_d
 
     db_path, _ = isolated_resultado_db
     phone = "5566992358332"
-    ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=12.90, name="Ana")
+    ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=9.90, name="Ana")
     process_whatsapp_webhook(
         {"data": {"key": {"remoteJid": f"{phone}@s.whatsapp.net", "id": "wa-r1"}, "message": {"conversation": "resultado"}}},
         db_path=db_path,

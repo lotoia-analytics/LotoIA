@@ -31,7 +31,7 @@ def _activate(db_path: Path, *, phone: str = "5511999999999", plan: str = DEFAUL
     return ClientRepository(db_path).activate_client(
         phone=phone,
         plan=plan,
-        valor_pago=12.90,
+        valor_pago=9.90,
         name="Ana",
     )
 

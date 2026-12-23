@@ -46,9 +46,8 @@ def build_activation_message(*, plan: str, name: str = "") -> str:
     resolved_plan = resolve_plan_for_activation(plan)
     return (
         f"{greeting}\n\n"
-        "✅ Pagamento confirmado. Seu plano LotoIA Completo está ativo.\n\n"
-        "• 7 primeiros dias: 30 jogos/dia em 15D\n"
-        "• Depois: 30 jogos/dia em 15D + 20D\n"
+        "✅ Pagamento confirmado. Seu plano LotoIA está ativo.\n\n"
+        "• Até 30 jogos por dia, de 15 dezenas\n"
         "• Acesso por 30 dias, sem cobrança automática\n\n"
         "Mande olá agora para gerar seus jogos."
         if resolved_plan == "completo"

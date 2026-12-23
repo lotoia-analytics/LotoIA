@@ -19,9 +19,9 @@ def _build_plan_cards_html() -> str:
         f"""
             <label class="plan-card featured">
               <input type="radio" name="plan" value="completo" checked required />
-              <span class="plan-badge">Completo</span>
+              <span class="plan-badge">LotoIA</span>
               <strong class="plan-price">R$ {price_label} por mês</strong>
-              <span class="plan-meta">7 dias iniciais 15D, depois 15D/20D</span>
+              <span class="plan-meta">Jogos de 15 dezenas</span>
               <span class="plan-meta">Até {DAILY_LIMIT} jogos/dia</span>
             </label>
             """.strip()

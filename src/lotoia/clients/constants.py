@@ -4,7 +4,7 @@ DEFAULT_PLAN_ID = "completo"
 
 PLANS: dict[str, dict[str, float | int | str]] = {
     DEFAULT_PLAN_ID: {
-        "price": 12.90,
+        "price": 9.90,
         "formato_max": 20,
         "formats": "15D (7 dias) → 15D + 20D",
         "trial_days": 7,

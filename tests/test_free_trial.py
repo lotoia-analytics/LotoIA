@@ -141,7 +141,7 @@ def test_generation_failure_gives_the_trial_back(db_path: Path, monkeypatch: pyt
 
 
 def test_former_subscriber_cannot_start_trial(db_path: Path) -> None:
-    ClientRepository(db_path).activate_client(phone=PHONE, plan="completo", valor_pago=12.90)
+    ClientRepository(db_path).activate_client(phone=PHONE, plan="completo", valor_pago=9.90)
     with get_session(db_path) as session:
         session.query(LotoiaClient).one().data_expiracao = datetime.now(UTC) - timedelta(days=30)
         session.commit()
@@ -161,7 +161,7 @@ def test_trial_closes_after_24h_only_with_the_result(db_path: Path) -> None:
     summary, sent = _close(db_path, hours=25)
     assert summary["closed"] == 1
     assert "Jogo 01: 15 acertos 🏆" in sent[0]
-    assert "R$12,90 por mês em https://www.lotoia.chat" in sent[0]
+    assert "R$9,90 por mês em https://www.lotoia.chat" in sent[0]
     assert _close(db_path, hours=26) == ({"closed": 0, "waiting_result": 0, "failed": 0}, [])
 
 
@@ -185,7 +185,7 @@ def test_payment_turns_trial_into_full_plan(db_path: Path) -> None:
     _say(db_path, "TESTE LotoIA")
     # No site a pessoa digita o celular com o nono dígito.
     client = ClientRepository(db_path).activate_client(
-        phone="65999990001", plan="completo", valor_pago=12.90, name="Ana"
+        phone="65999990001", plan="completo", valor_pago=9.90, name="Ana"
     )
     with get_session(db_path) as session:
         assert session.query(LotoiaClient).count() == 1

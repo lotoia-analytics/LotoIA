@@ -58,7 +58,7 @@ def db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _subscriber(db_path: Path, phone: str = PHONE) -> int:
-    client = ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=12.90)
+    client = ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=9.90)
     return int(client["id"])
 
 
@@ -110,7 +110,7 @@ def test_trial_gets_hits_and_invitation_before_it_ends(db_path: Path) -> None:
     assert "valor do prêmio ainda não foi divulgado" in message
     assert "R$" not in share_text
     assert "1 jogo premiado" in message
-    assert "Assine por R$12,90 por mês" in message
+    assert "Assine por R$9,90 por mês" in message
 
     evolution = _Evolution()
     close_finished_trials(

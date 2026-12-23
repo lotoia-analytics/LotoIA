@@ -65,4 +65,4 @@ def test_lotoia_chat_landing_returns_html() -> None:
 def test_lotoia_chat_landing_lists_all_plans() -> None:
     _, body = _html_request("/")
     assert 'value="completo"' in body
-    assert "R$ 12,90 por mês" in body
+    assert "R$ 9,90 por mês" in body
