@@ -24,14 +24,19 @@ const when = (moment, now) => {
 function Lotteries({ next, reload }) {
   const [now, setNow] = useState(() => new Date());
   const [draw, close] = [new Date(next.draw_at), new Date(next.bets_close_at)];
-  const over = now >= close;
+  const [closed, drawn] = [now >= close, now >= draw];
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(timer); }, []);
-  useEffect(() => { if (over) reload(); }, [over]);
+  // Depois do sorteio, procura o resultado a cada 5 minutos.
+  useEffect(() => {
+    if (!drawn) return undefined;
+    const timer = setInterval(reload, 300000);
+    return () => clearInterval(timer);
+  }, [drawn]);
   return html`<div class="lotteries scroll">
     <div class="lottery on">
       <p style="font-weight: 700">Lotofácil${next.contest ? `, concurso ${next.contest}` : ''}</p>
-      <p style="font-size: 20px; font-weight: 800">Faltam ${timeLeft(draw, now)}</p>
-      <p class="small">Sorteio ${when(draw, now)}. Apostas até ${when(close, now)}.</p>
+      <p style="font-size: 20px; font-weight: 800">${drawn ? 'Aguardando o resultado' : `Faltam ${timeLeft(draw, now)}`}</p>
+      <p class="small">Sorteio ${when(draw, now)}. ${closed ? 'Apostas encerradas' : `Apostas até ${when(close, now)}`}.</p>
     </div>
     ${COMING_SOON.map(([name, color]) => html`<div key=${name} class="lottery"><i style=${{ background: color }}></i><p style="font-weight: 600">${name}</p><p class="muted small">Em breve</p></div>`)}
   </div>`;
@@ -49,14 +54,14 @@ const Performance = ({ rows }) => html`<section class="box stack" style="flex: 2
   <p class="muted small">Compare cada linha com o acaso, não com outro tamanho de cartão.</p>
 </section>`;
 
-function Waiting({ lots, next }) {
+function Waiting({ lots }) {
   const ready = lots.filter((lot) => lot.ready);
   const lot = ready[0] ?? lots[0];
   const [title, detail, button, action] = ready.length > 1
     ? [`${ready.length} lotes já podem ser conferidos`, 'O resultado oficial já está no banco.', 'Ir para Conferir', () => go('conferir')]
     : ready.length ? [`Lote ${lot.id} já pode ser conferido`, `${cards(lot.cards)} de ${lot.size} dezenas, para o concurso ${lot.contest}.`, 'Conferir agora', () => go('conferir', CHECK_ACTION, lot.id)]
     : lot ? [`Lote ${lot.id} espera o concurso ${lot.contest ?? ''}`, 'Confira depois do sorteio.', 'Ver no Histórico', () => go('historico', lot.id)]
-    : ['Nenhum lote a conferir', `Gere um lote para o concurso ${next.contest ?? 'seguinte'}.`, 'Gerar jogos', () => go('gerar')];
+    : ['Nenhum lote a conferir', 'Gere um lote para o próximo concurso.', 'Gerar jogos', () => go('gerar')];
   return html`<section class="box brand stack" style="flex: 1 1 260px"><h2>${title}</h2><p>${detail}</p><button type="button" class="btn white" onClick=${action}>${button}</button></section>`;
 }
 
@@ -77,7 +82,7 @@ export function Inicio() {
       </div>
       <div class="doors">${QUERIES.map(({ path, name, about }) => html`<a key=${path} class="door" href="#/${path}"><strong>${name}</strong><br /><span class="muted small">${about}</span></a>`)}</div>
     </section>
-    <div class="row"><${Performance} rows=${data.performance} /><${Waiting} lots=${data.waiting} next=${data.next} /></div>
+    <div class="row"><${Performance} rows=${data.performance} /><${Waiting} lots=${data.waiting} /></div>
     <${Totals} totals=${data.totals} />
   `}<//>`;
 }
