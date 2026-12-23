@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 # SHA-256 da chave aleatória criada no computador. O repositório é público: aqui fica só o resumo,
 # do qual não dá para voltar à chave. Para trocar de computador, troque o valor.
-INTAKE_KEY_SHA256 = ""
+INTAKE_KEY_SHA256 = "f6e0690e30cd9d14112bb2f0220052abf5c1d2237515fab552577d8ef3fef2cf"
 # Os valores dos prêmios saem pouco depois das dezenas; depois disto não vale mais insistir.
 PRIZE_WAIT_DAYS = 2
 
