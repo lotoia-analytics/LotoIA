@@ -32,6 +32,7 @@ function Official({ requested }) {
     setMessage(found.new ? `${plural(found.new, 'concurso novo', 'concursos novos')}. O último é o ${found.latest}.` : `Nada de novo. O último sorteado é o ${found.latest}.`);
     lots.reload();
     latest.reload();
+    setResults(await Promise.all(found.checked.map((id) => api(`lots/${id}`))));
   });
   useEffect(() => {
     if (!requested) return;
@@ -43,6 +44,7 @@ function Official({ requested }) {
     <section class="box stack">
       <${Load} from=${latest}>${(contest) => html`<div class="head"><h2>Concurso ${contest.contest}, o último sorteado</h2><button type="button" class="btn soft" disabled=${checking.busy} onClick=${sync}>${syncing ? 'Buscando…' : 'Buscar resultado novo'}</button></div>
         <${Numbers} numbers=${contest.numbers} drawn=${contest.numbers} />`}<//>
+      <p class="muted">A conferência é automática: cada lote é comparado só com o concurso dele, quando o resultado sai.</p>
       ${message && html`<p class="note" role="status">${message}</p>`}
       <${Failure}>${checking.error}<//>
       <${Load} from=${lots}>${(all) => {

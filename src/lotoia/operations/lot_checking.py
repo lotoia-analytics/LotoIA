@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -19,11 +20,14 @@ from lotoia.database.database import (
     ReconciliationRun,
     get_session,
 )
+from lotoia.operations.lot_cards import load_lot_cards, order_targets
 from lotoia.operations.lot_operational_status import is_official_conference_eligible
 from lotoia.operations.partial_game_promotion import filter_conference_games
 from lotoia.statistics.hit_counts import decompose_hit_counts
 from lotoia.statistics.lot_report import PRIZE_HITS
 from lotoia.statistics.official_pattern_memory import DRAW_SIZE
+
+logger = logging.getLogger(__name__)
 
 CHECKED = "checked"
 SOURCE = "institutional"
@@ -174,6 +178,7 @@ def check_lot(lot_id: int, db_path: Path = DEFAULT_DATABASE_PATH) -> int:
         ):
             raise LotCheckError(f"O lote {lot_id} não está liberado para conferência.")
         target = max((int(game.target_contest or 0) for game in games), default=0)
+        target = target or order_targets(session, [lot_id]).get(lot_id, 0)
         if not target:
             raise LotCheckError(f"O lote {lot_id} não tem concurso definido.")
         drawn = _official_numbers(target, db_path)
@@ -182,3 +187,27 @@ def check_lot(lot_id: int, db_path: Path = DEFAULT_DATABASE_PATH) -> int:
         _save_check(session, event, games, target, drawn)
         session.commit()
     return target
+
+
+def check_ready_lots(db_path: Path = DEFAULT_DATABASE_PATH) -> list[int]:
+    """Confere todo lote da fila cujo concurso já tem resultado. Devolve os lotes conferidos."""
+    waiting = checkable_lot_ids(db_path)
+    if not waiting:
+        return []
+    latest = ContestRepository(db_path).get_official_history_max_contest() or 0
+    done = []
+    for lot in reversed(load_lot_cards(db_path, lot_ids=sorted(waiting))):
+        if not 0 < (lot.target_contest or 0) <= latest:
+            continue
+        try:
+            check_lot(lot.lot_id, db_path)
+        except LotCheckError as exc:  # Conferido por um clique nesse meio-tempo, por exemplo.
+            logger.warning("LOT_AUTO_CHECK_SKIPPED lot=%s reason=%s", lot.lot_id, exc)
+            continue
+        except Exception as exc:  # noqa: BLE001 - um lote não pode impedir os outros
+            logger.exception("LOT_AUTO_CHECK_ERROR lot=%s error=%s", lot.lot_id, exc)
+            continue
+        done.append(lot.lot_id)
+    if done:
+        logger.info("LOT_AUTO_CHECK lots=%s", done)
+    return done

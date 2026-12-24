@@ -11,13 +11,16 @@ from lotoia.database.database import (
     GeneratedGame,
     GenerationEvent,
     InstitutionalOutputSignature,
+    LotoiaClient,
+    LotoiaClientGeneration,
     ReconciliationGame,
     ReconciliationRun,
     get_session,
 )
 from lotoia.operations.lot_cards import load_latest_checks, load_lot_cards
-from lotoia.operations.lot_checking import LotCheckError, check_lot, checkable_lot_ids
+from lotoia.operations.lot_checking import LotCheckError, check_lot, check_ready_lots, checkable_lot_ids
 from lotoia.operations.lot_creation import LotCreationError, create_lot, resolve_target
+from lotoia.public.persistence import GenerationEventRepository
 from tests.panel.conftest import LATEST
 
 
@@ -91,3 +94,50 @@ def test_lot_waits_for_its_own_draw(db_path: Path) -> None:
     assert checkable_lot_ids(db_path) == {lot.lot_id}
     with pytest.raises(LotCheckError, match="não existe"):
         check_lot(999, db_path)
+
+
+def test_ready_lots_are_checked_only_against_their_contest(db_path: Path) -> None:
+    ready = create_lot(quantity=2, card_size=15, target_contest=LATEST, seed=5, db_path=db_path)
+    older = create_lot(quantity=2, card_size=15, target_contest=LATEST - 3, seed=6, db_path=db_path)
+    waiting = create_lot(quantity=2, card_size=15, seed=7, db_path=db_path)
+
+    assert check_ready_lots(db_path) == [ready.lot_id, older.lot_id]
+    checks = load_latest_checks(db_path)
+    assert {lot: check.contest for lot, check in checks.items()} == {ready.lot_id: LATEST, older.lot_id: LATEST - 3}
+    assert checkable_lot_ids(db_path) == {waiting.lot_id}
+    assert check_ready_lots(db_path) == []
+
+
+def test_whatsapp_order_uses_the_contest_of_the_order(db_path: Path) -> None:
+    # Como o bot grava: o concurso fica só no pedido do cliente.
+    lot_id = GenerationEventRepository(db_path).insert(
+        lead_id=1,
+        generated_games=[{"numbers": list(range(1, 16))}],
+        ml_enabled=False,
+        seed=1,
+        strategy="whatsapp_statistical_v1",
+        ranking_score=0.0,
+        execution_time_ms=0.0,
+        origin="whatsapp_bot",
+        context={"source": "whatsapp_bot"},
+    )["id"]
+    with get_session(db_path) as session:
+        client = LotoiaClient(phone="5511900000000", name="Teste")
+        session.add(client)
+        session.flush()
+        session.add(
+            LotoiaClientGeneration(
+                client_id=client.id,
+                phone=client.phone,
+                formato=15,
+                quantidade=1,
+                jogos=[],
+                generation_event_id=lot_id,
+                concurso_alvo=LATEST,
+            )
+        )
+        session.commit()
+
+    assert load_lot_cards(db_path)[0].target_contest == LATEST
+    assert check_ready_lots(db_path) == [lot_id]
+    assert load_latest_checks(db_path)[lot_id].contest == LATEST

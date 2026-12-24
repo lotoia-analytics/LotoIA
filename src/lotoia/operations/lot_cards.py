@@ -8,11 +8,13 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
     GeneratedGame,
     GenerationEvent,
+    LotoiaClientGeneration,
     ReconciliationGame,
     ReconciliationRun,
     get_session,
@@ -30,6 +32,17 @@ class LotCards:
     @property
     def card_size(self) -> int:
         return len(self.cards[0])
+
+
+def order_targets(session: Session, lot_ids: Sequence[int]) -> dict[int, int]:
+    """Concurso dos lotes pedidos por clientes, que fica gravado no pedido e não nos cartões."""
+    rows = session.query(
+        LotoiaClientGeneration.generation_event_id, LotoiaClientGeneration.concurso_alvo
+    ).filter(
+        LotoiaClientGeneration.generation_event_id.in_(lot_ids),
+        LotoiaClientGeneration.concurso_alvo.isnot(None),
+    )
+    return {int(lot_id): int(contest) for lot_id, contest in rows}
 
 
 def load_lot_cards(
@@ -56,11 +69,12 @@ def load_lot_cards(
                 tuple(sorted(int(number) for number in numbers))
             )
             targets[lot_id] = target
+        ordered = order_targets(session, [key for key, target in targets.items() if not target])
         return [
             LotCards(
                 lot_id=lot_id,
                 created_at=created_at,
-                target_contest=targets[lot_id],
+                target_contest=targets[lot_id] or ordered.get(lot_id),
                 spread=bool(is_spread),
                 cards=tuple(cards[lot_id]),
             )
