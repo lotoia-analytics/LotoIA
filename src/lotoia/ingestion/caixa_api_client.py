@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import os
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -8,6 +10,10 @@ import requests
 from requests import Response
 from requests.exceptions import RequestException
 
+from lotoia.ingestion.api_loterias_client import API_LOTERIAS_URL, fetch_api_loterias
+
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_CAIXA_LOTOFACIL_URL = "https://servicebus2.caixa.gov.br/portaldeloterias/api/lotofacil"
 # Espelho publico dos resultados. A Caixa responde 403 a servidores fora do Brasil (Railway, GitHub Actions).
@@ -89,6 +95,9 @@ class CaixaApiClient:
             if not self.mirror_url:
                 raise
             official_status = self.last_http_status
+            paid_result = self._fetch_api_loterias(mirror_path)
+            if paid_result is not None:
+                return paid_result
             mirror_url = f"{self.mirror_url}/{mirror_path}"
             try:
                 payload = self._request_json(mirror_url)
@@ -96,6 +105,18 @@ class CaixaApiClient:
             except Exception as mirror_error:
                 self.last_http_status = official_status
                 raise RuntimeError(f"{official_error} Espelho tambem falhou: {mirror_error}") from official_error
+
+    def _fetch_api_loterias(self, path: str) -> CaixaContestResult | None:
+        """Fonte paga, antes do espelho. None sem token configurado ou sem resultado completo."""
+        token = os.getenv("APILOTERIAS_TOKEN", "").strip()
+        if not token:
+            return None
+        try:
+            payload = fetch_api_loterias(token, None if path == "latest" else int(path), session=self.session)
+            return self._normalize(payload, API_LOTERIAS_URL)
+        except (RuntimeError, TypeError, ValueError) as exc:
+            logger.warning("API_LOTERIAS_UNAVAILABLE error=%s", exc)
+            return None
 
     @staticmethod
     def _from_mirror(payload: dict[str, Any]) -> dict[str, Any]:
