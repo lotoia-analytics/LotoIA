@@ -60,7 +60,7 @@ function Waiting({ lots }) {
   const [title, detail, button, action] = ready.length > 1
     ? [`${ready.length} lotes já podem ser conferidos`, 'O resultado oficial já está no banco.', 'Ir para Conferir', () => go('conferir')]
     : ready.length ? [`Lote ${lot.id} já pode ser conferido`, `${cards(lot.cards)} de ${lot.size} dezenas, para o concurso ${lot.contest}.`, 'Conferir agora', () => go('conferir', CHECK_ACTION, lot.id)]
-    : lot ? [`Lote ${lot.id} espera o concurso ${lot.contest ?? ''}`, 'Confira depois do sorteio.', 'Ver no Histórico', () => go('historico', lot.id)]
+    : lot ? [`Lote ${lot.id} espera o concurso ${lot.contest ?? ''}`, 'A conferência é automática, depois do sorteio.', 'Ver no Histórico', () => go('historico', lot.id)]
     : ['Nenhum lote a conferir', 'Gere um lote para o próximo concurso.', 'Gerar jogos', () => go('gerar')];
   return html`<section class="box brand stack" style="flex: 1 1 260px"><h2>${title}</h2><p>${detail}</p><button type="button" class="btn white" onClick=${action}>${button}</button></section>`;
 }

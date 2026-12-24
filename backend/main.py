@@ -1,6 +1,7 @@
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 
@@ -19,6 +20,7 @@ from lotoia.generator.basic_generator import (  # noqa: E402
     generate_multiple_games,
 )
 from lotoia.ingestion.auto_sync import start_result_auto_sync  # noqa: E402
+from lotoia.operations.lot_checking import check_ready_lots  # noqa: E402
 from lotoia.public import PublicCheckRequest, PublicGenerationRequest  # noqa: E402
 from lotoia.public.service import (  # noqa: E402
     PublicContestNotFoundError,
@@ -35,10 +37,18 @@ from backend.official_result import router as official_result_router  # noqa: E4
 from backend.whatsapp import router as whatsapp_router  # noqa: E402
 
 
+def _after_result_check(db_path: Path) -> None:
+    """Depois de cada busca de resultado: avisa os clientes e confere os lotes do painel."""
+    try:
+        deliver_client_results(db_path)
+    finally:
+        check_ready_lots(db_path)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     stop = threading.Event()
-    start_result_auto_sync(stop, after_check=deliver_client_results)
+    start_result_auto_sync(stop, after_check=_after_result_check)
     yield
     stop.set()
 

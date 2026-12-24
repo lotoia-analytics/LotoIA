@@ -24,7 +24,7 @@ from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
 from lotoia.governance.cloud_runtime_policy import enforce_cloud_runtime_policy  # noqa: E402
 from lotoia.governance.lei15_core_002_sovereign import is_generation_enabled  # noqa: E402
 from lotoia.ingestion.result_sync_service import ResultSyncService  # noqa: E402
-from lotoia.operations.lot_checking import check_lot  # noqa: E402
+from lotoia.operations.lot_checking import check_lot, check_ready_lots  # noqa: E402
 from lotoia.operations.lot_creation import (  # noqa: E402
     CARD_SIZES,
     FUTURE_TARGETS,
@@ -108,7 +108,7 @@ def sync() -> dict[str, Any]:
         raise ValueError("A Caixa não respondeu agora. Tente de novo em alguns minutos.")
     repository.sync_official_history_from_imported_contests()
     after = int(repository.get_last_contest() or 0)
-    return {"latest": after, "new": max(0, after - before)}
+    return {"latest": after, "new": max(0, after - before), "checked": check_ready_lots()}
 
 
 @api.get("/contests/recent")
