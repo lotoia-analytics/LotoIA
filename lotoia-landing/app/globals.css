@@ -2,23 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #0f1328;
-  --foreground: #edf2ff;
-}
-
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 16px;
 }
 
 body {
-  color: var(--foreground);
-  background:
-    radial-gradient(circle at top right, rgba(79, 142, 247, 0.18), transparent 28%),
-    linear-gradient(180deg, #12172f 0%, #0f1328 100%);
+  color: #050a30;
+  background: #fff;
   min-height: 100vh;
 }
 
 ::selection {
-  background: rgba(79, 142, 247, 0.35);
+  background: rgba(167, 139, 250, 0.45);
+}
+
+@layer base {
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid #a78bfa;
+    outline-offset: 3px;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+@layer components {
+  .container-site {
+    @apply mx-auto w-[calc(100%-40px)] max-w-[1200px];
+  }
+
+  .titulo {
+    @apply font-display text-[clamp(32px,4.2vw,52px)] font-black leading-[1.04] tracking-[-0.025em];
+  }
+
+  .botao {
+    @apply inline-flex min-h-[54px] items-center justify-center rounded-full border-2 border-transparent px-[26px] py-3 text-center text-[17px] font-bold leading-tight transition-colors;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

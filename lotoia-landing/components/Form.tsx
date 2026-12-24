@@ -82,19 +82,19 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center">
-      <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-primary p-6 shadow-card sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-noite/70 p-4 sm:items-center">
+      <div className="w-full max-w-lg max-h-full overflow-y-auto rounded-[28px] bg-white p-6 sm:p-8">
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-white">Começar assinatura</h2>
-            <p className="mt-2 text-sm text-muted">
+            <h2 className="font-display text-[31px] font-black leading-tight tracking-tight">Começar assinatura</h2>
+            <p className="mt-2 text-sm text-texto">
               Use o mesmo WhatsApp que vai conversar com o bot LotoIA.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-muted transition hover:bg-white/5 hover:text-white"
+            className="rounded-lg px-2 py-1 text-texto transition hover:bg-nevoa hover:text-noite"
             aria-label="Fechar formulário"
           >
             ✕
@@ -102,7 +102,7 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
         </div>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
-          <label className="block text-sm text-muted">
+          <label className="block font-semibold">
             Nome
             <input
               type="text"
@@ -110,13 +110,13 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
               value={nome}
               onChange={(event) => setNome(event.target.value)}
               placeholder="Seu nome"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-[#0f1328] px-4 py-3 text-white outline-none transition focus:border-accent"
+              className="mt-2 w-full rounded-xl border-2 border-[#b9b6dd] bg-white px-4 py-3 font-normal text-noite outline-none transition focus:border-azul"
               autoComplete="name"
               required
             />
           </label>
 
-          <label className="block text-sm text-muted">
+          <label className="block font-semibold">
             WhatsApp
             <input
               type="tel"
@@ -125,13 +125,13 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
               onChange={(event) => setWhatsapp(event.target.value)}
               placeholder="11999999999"
               inputMode="numeric"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-[#0f1328] px-4 py-3 text-white outline-none transition focus:border-accent"
+              className="mt-2 w-full rounded-xl border-2 border-[#b9b6dd] bg-white px-4 py-3 font-normal text-noite outline-none transition focus:border-azul"
               autoComplete="tel"
               required
             />
           </label>
 
-          <label className="block text-sm text-muted">
+          <label className="block font-semibold">
             CPF ou CNPJ
             <input
               type="text"
@@ -140,19 +140,19 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
               onChange={(event) => setCpf(event.target.value)}
               placeholder="000.000.000-00"
               inputMode="numeric"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-[#0f1328] px-4 py-3 text-white outline-none transition focus:border-accent"
+              className="mt-2 w-full rounded-xl border-2 border-[#b9b6dd] bg-white px-4 py-3 font-normal text-noite outline-none transition focus:border-azul"
               autoComplete="off"
               required
             />
           </label>
 
-          <label className="block text-sm text-muted">
+          <label className="block font-semibold">
             Plano
             <select
               name="plano"
               value={plano}
               onChange={(event) => setPlano(event.target.value as PlanId)}
-              className="mt-2 w-full rounded-xl border border-white/10 bg-[#0f1328] px-4 py-3 text-white outline-none transition focus:border-accent"
+              className="mt-2 w-full rounded-xl border-2 border-[#b9b6dd] bg-white px-4 py-3 font-normal text-noite outline-none transition focus:border-azul"
             >
               {PLANS.map((plan) => (
                 <option key={plan.id} value={plan.id}>
@@ -163,24 +163,24 @@ export function Form({ isOpen, selectedPlan, onClose }: FormProps) {
           </label>
 
           {activePlan ? (
-            <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
-              <p className="text-2xl font-bold text-white">
+            <div className="rounded-xl bg-nevoa px-4 py-3 text-sm">
+              <p className="text-2xl font-bold">
                 R$ {activePlan.price.toFixed(2).replace(".", ",")}
-                <span className="text-base font-medium text-muted"> por mês</span>
+                <span className="text-base font-medium text-texto"> por mês</span>
               </p>
-              <p className="mt-1 text-muted">
+              <p className="mt-1 text-texto">
                 Até {activePlan.dailyGames} jogos por dia, de 15 dezenas · vale por{" "}
                 {activePlan.subscriptionDays} dias, sem cobrança automática
               </p>
             </div>
           ) : null}
 
-          {error ? <p className="text-sm text-red-300">{error}</p> : null}
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-accent px-4 py-4 text-base font-semibold text-white transition hover:bg-[#3f7be0] disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-full bg-azul px-4 py-4 text-base font-bold text-white transition hover:bg-azul-escuro disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading
               ? "Gerando PIX..."

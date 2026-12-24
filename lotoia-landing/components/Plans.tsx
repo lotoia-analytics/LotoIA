@@ -1,49 +1,51 @@
 import { TrialButton } from "@/components/TrialButton";
-import { PLANS, type PlanId } from "@/lib/plans";
+import { formatPrice, PLANS } from "@/lib/plans";
 
 type PlansProps = {
-  onSelectPlan: (planId: PlanId) => void;
+  onSubscribe: () => void;
 };
 
-export function Plans({ onSelectPlan }: PlansProps) {
+export function Plans({ onSubscribe }: PlansProps) {
   const plan = PLANS[0];
+  const price = formatPrice(plan.price);
+  const items = [
+    `Até ${plan.dailyGames} jogos por dia, de 15 dezenas`,
+    "Aviso dos seus acertos no WhatsApp",
+    `Cada PIX libera ${plan.subscriptionDays} dias`,
+    "Sem cobrança automática",
+  ];
 
   return (
-    <section id="planos" className="px-4 py-16 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-10 max-w-2xl">
-          <h2 className="text-3xl font-bold text-white sm:text-4xl">Plano LotoIA</h2>
-          <p className="mt-3 text-muted">
-            Um único plano mensal, com até {plan.dailyGames} jogos de 15 dezenas por dia no WhatsApp.
+    <section id="planos" className="bg-violeta">
+      <div className="container-site grid items-center gap-x-[clamp(32px,6vw,88px)] gap-y-10 py-[clamp(60px,7.5vw,104px)] lg:grid-cols-2">
+        <div>
+          <p className="flex items-start whitespace-nowrap font-display text-[clamp(82px,12.5vw,172px)] font-black leading-[0.9] tracking-[-0.055em]">
+            <span className="mr-[0.2em] mt-[0.1em] text-[0.32em] tracking-tight">R$</span>
+            {price}
+          </p>
+          <p className="mt-4 font-display text-[26px] font-extrabold leading-tight">
+            por mês, no plano único
           </p>
         </div>
-        <div className="mx-auto max-w-xl">
-          <article className="flex flex-col rounded-2xl border border-accent/60 bg-gradient-to-b from-accent/10 to-primary/80 p-6 shadow-card">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h3 className="text-xl font-semibold text-white">{plan.name}</h3>
-              <span className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-accent">
-                Plano único
-              </span>
-            </div>
-            <p className="text-3xl font-bold text-white">
-              R$ {plan.price.toFixed(2).replace(".", ",")}
-              <span className="text-lg font-medium text-muted"> por mês</span>
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              Até {plan.dailyGames} jogos por dia, de 15 dezenas
-            </p>
-            <p className="mt-1 text-sm text-muted">
-              Cada PIX libera {plan.subscriptionDays} dias. Sem cobrança automática.
-            </p>
+        <div>
+          <h2 className="titulo">Um plano, tudo incluído</h2>
+          <ul className="mb-8 mt-[26px] text-lg font-medium">
+            {items.map((item) => (
+              <li key={item} className="border-b-2 border-noite/20 py-[13px]">
+                {item}
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <button
               type="button"
-              onClick={() => onSelectPlan(plan.id)}
-              className="mt-6 rounded-xl border border-accent/40 bg-accent px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#3f7be0]"
+              onClick={onSubscribe}
+              className="botao bg-noite text-white hover:bg-[#141c5c]"
             >
-              Assinar
+              Assinar por R$ {price}
             </button>
-            <TrialButton className="mt-3 !py-3 !text-sm" />
-          </article>
+            <TrialButton className="!border-noite hover:bg-noite/10" />
+          </div>
         </div>
       </div>
     </section>

@@ -17,41 +17,41 @@ export default function ContatoPage() {
   return (
     <LegalPage title="Contato">
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">Empresa</h2>
+        <h2 className="text-lg font-semibold text-noite">Empresa</h2>
         <p>
-          <strong className="text-white">Nome:</strong> {COMPANY.legalName}
+          <strong className="text-noite">Nome:</strong> {COMPANY.legalName}
         </p>
         {COMPANY.cnpj ? (
           <p>
-            <strong className="text-white">CNPJ:</strong> {COMPANY.cnpj}
+            <strong className="text-noite">CNPJ:</strong> {COMPANY.cnpj}
           </p>
         ) : null}
         <p>
-          <strong className="text-white">Endereço:</strong> {formatCompanyAddress()}
+          <strong className="text-noite">Endereço:</strong> {formatCompanyAddress()}
         </p>
         <p>
-          <strong className="text-white">Site:</strong>{" "}
-          <a href={OFFICIAL_LANDING_URL} className="text-accent hover:underline">
+          <strong className="text-noite">Site:</strong>{" "}
+          <a href={OFFICIAL_LANDING_URL} className="text-azul hover:underline">
             {OFFICIAL_LANDING_URL}
           </a>
         </p>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">Canais de atendimento</h2>
+        <h2 className="text-lg font-semibold text-noite">Canais de atendimento</h2>
         <p>
-          <strong className="text-white">E-mail:</strong>{" "}
-          <a href={`mailto:${COMPANY.email}`} className="text-accent hover:underline">
+          <strong className="text-noite">E-mail:</strong>{" "}
+          <a href={`mailto:${COMPANY.email}`} className="text-azul hover:underline">
             {COMPANY.email}
           </a>
         </p>
         <p>
-          <strong className="text-white">WhatsApp (suporte):</strong>{" "}
+          <strong className="text-noite">WhatsApp (suporte):</strong>{" "}
           <a
             href={supportWhatsappUrl()}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent hover:underline"
+            className="text-azul hover:underline"
           >
             {COMPANY.supportWhatsappDisplay}
           </a>
@@ -60,7 +60,7 @@ export default function ContatoPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">Assinatura</h2>
+        <h2 className="text-lg font-semibold text-noite">Assinatura</h2>
         <p>
           Para contratar um plano, acesse a página inicial, escolha o plano desejado e conclua o
           pagamento via PIX. O acesso ao bot WhatsApp é liberado após a confirmação do pagamento.

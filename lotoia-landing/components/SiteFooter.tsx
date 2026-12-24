@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Logo } from "@/components/Logo";
+import { LogoOnDark } from "@/components/Logo";
 import {
   COMPANY,
   formatCompanyAddress,
@@ -18,24 +18,24 @@ const LEGAL_LINKS = [
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-white/10 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl space-y-8 text-sm leading-relaxed text-muted">
-        <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+    <footer className="bg-noite py-14 text-[#c6caea]">
+      <div className="container-site space-y-9 text-base leading-relaxed">
+        <div className="grid gap-9 md:grid-cols-2 lg:grid-cols-[1.4fr_1.2fr_0.8fr] lg:gap-14">
           <div className="space-y-3">
-            <Logo href="" className="opacity-90" />
+            <LogoOnDark />
             <p>
               {COMPANY.legalName} — plataforma de análise estatística para Lotofácil. Resultados
               passados não garantem resultados futuros. Jogue com responsabilidade.
             </p>
-            {COMPANY.cnpj ? <p className="text-xs">CNPJ: {COMPANY.cnpj}</p> : null}
+            {COMPANY.cnpj ? <p className="text-[15px]">CNPJ: {COMPANY.cnpj}</p> : null}
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-white">Contato</h2>
+            <h2 className="font-display text-lg font-extrabold text-white">Contato</h2>
             <p>{formatCompanyAddress()}</p>
             <p>
               E-mail:{" "}
-              <a href={`mailto:${COMPANY.email}`} className="text-accent hover:underline">
+              <a href={`mailto:${COMPANY.email}`} className="underline hover:text-white">
                 {COMPANY.email}
               </a>
             </p>
@@ -45,21 +45,21 @@ export function SiteFooter() {
                 href={supportWhatsappUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-accent hover:underline"
+                className="underline hover:text-white"
               >
                 {COMPANY.supportWhatsappDisplay}
               </a>
             </p>
-            <p className="text-xs">Site: {OFFICIAL_LANDING_HOST}</p>
+            <p className="text-[15px]">Site: {OFFICIAL_LANDING_HOST}</p>
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-white">
+            <h2 className="font-display text-lg font-extrabold text-white">
               Informações legais
             </h2>
             <nav className="flex flex-col gap-1">
               {LEGAL_LINKS.map((link) => (
-                <Link key={link.href} href={link.href} className="text-accent hover:underline">
+                <Link key={link.href} href={link.href} className="underline hover:text-white">
                   {link.label}
                 </Link>
               ))}
@@ -67,7 +67,7 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <p className="text-xs">
+        <p className="text-[15px]">
           © {new Date().getFullYear()} {COMPANY.tradeName}. Todos os direitos reservados.
         </p>
       </div>
