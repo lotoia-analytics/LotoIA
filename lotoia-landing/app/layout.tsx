@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Red_Hat_Display, Red_Hat_Text } from "next/font/google";
 
 import "./globals.css";
 
@@ -8,10 +8,22 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+const redHatDisplay = Red_Hat_Display({
+  subsets: ["latin"],
+  weight: ["700", "800", "900"],
+  variable: "--font-display",
+});
+
+const redHatText = Red_Hat_Text({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-text",
+});
+
 export const metadata: Metadata = {
   title: "LotoIA — Inteligência Estatística Lotofácil",
   description:
-    "Análise de 3.700+ concursos oficiais. Assine e receba jogos estruturados no WhatsApp.",
+    "Cartões de 15 dezenas da Lotofácil pelo WhatsApp, com análise de mais de 3.700 concursos oficiais. Teste grátis por 1 dia.",
   icons: {
     icon: [
       { url: "/favicon.png", type: "image/png", sizes: "48x48" },
@@ -30,7 +42,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR">
-      <body className={`${inter.variable} font-sans antialiased`}>{children}</body>
+      <body
+        className={`${inter.variable} ${redHatDisplay.variable} ${redHatText.variable} font-sans antialiased`}
+      >
+        {children}
+      </body>
     </html>
   );
 }

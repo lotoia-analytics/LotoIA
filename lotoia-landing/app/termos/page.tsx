@@ -18,17 +18,17 @@ export default function TermosPage() {
       </p>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">1. Objeto do serviço</h2>
+        <h2 className="text-lg font-semibold text-noite">1. Objeto do serviço</h2>
         <p>
-          O LotoIA oferece <strong className="text-white">análise estatística estrutural</strong> e
+          O LotoIA oferece <strong className="text-noite">análise estatística estrutural</strong> e
           geração de combinações para Lotofácil, entregues por assinatura digital via WhatsApp. O
-          serviço <strong className="text-white">não garante prêmios</strong> nem resultados
+          serviço <strong className="text-noite">não garante prêmios</strong> nem resultados
           futuros.
         </p>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">2. Planos e preços (BRL)</h2>
+        <h2 className="text-lg font-semibold text-noite">2. Planos e preços (BRL)</h2>
         <p>Valor em Real brasileiro (R$), por mês:</p>
         <ul className="list-disc space-y-1 pl-5">
           {PLANS.map((plan) => (
@@ -51,7 +51,7 @@ export default function TermosPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">3. Pagamento</h2>
+        <h2 className="text-lg font-semibold text-noite">3. Pagamento</h2>
         <p>
           Pagamento exclusivamente via PIX, processado por intermediador financeiro (Asaas). A
           liberação do acesso ocorre após confirmação do pagamento, em até{" "}
@@ -60,7 +60,7 @@ export default function TermosPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">4. Uso responsável</h2>
+        <h2 className="text-lg font-semibold text-noite">4. Uso responsável</h2>
         <p>
           O usuário declara ter 18 anos ou mais. Jogos de loteria envolvem risco. Jogue com
           responsabilidade e dentro de seus limites financeiros.
@@ -68,7 +68,7 @@ export default function TermosPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">5. Limitação de responsabilidade</h2>
+        <h2 className="text-lg font-semibold text-noite">5. Limitação de responsabilidade</h2>
         <p>
           O LotoIA não se responsabiliza por perdas financeiras decorrentes de apostas. A
           plataforma fornece ferramenta de apoio estatístico, não consultoria financeira.
@@ -76,16 +76,16 @@ export default function TermosPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">6. Foro e empresa</h2>
+        <h2 className="text-lg font-semibold text-noite">6. Foro e empresa</h2>
         <p>
-          <strong className="text-white">Prestadora:</strong> {COMPANY.legalName}
+          <strong className="text-noite">Prestadora:</strong> {COMPANY.legalName}
           {COMPANY.cnpj ? ` — CNPJ ${COMPANY.cnpj}` : ""}
         </p>
         <p>
-          <strong className="text-white">Endereço:</strong> {formatCompanyAddress()}
+          <strong className="text-noite">Endereço:</strong> {formatCompanyAddress()}
         </p>
         <p>
-          <strong className="text-white">Contato:</strong> {COMPANY.email}
+          <strong className="text-noite">Contato:</strong> {COMPANY.email}
         </p>
         <p>
           Fica eleito o foro da comarca de Água Boa/MT para dirimir controvérsias, salvo direito do

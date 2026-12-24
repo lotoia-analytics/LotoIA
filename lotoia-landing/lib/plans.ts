@@ -27,3 +27,7 @@ export function getPlanById(planId: string): Plan | undefined {
 export function isOfficialPlan(planId: string): planId is PlanId {
   return OFFICIAL_PLAN_IDS.includes(planId as PlanId);
 }
+
+export function formatPrice(price: number): string {
+  return price.toFixed(2).replace(".", ",");
+}

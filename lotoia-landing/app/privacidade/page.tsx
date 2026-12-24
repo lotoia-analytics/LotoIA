@@ -17,7 +17,7 @@ export default function PrivacidadePage() {
       </p>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">1. Dados que coletamos</h2>
+        <h2 className="text-lg font-semibold text-noite">1. Dados que coletamos</h2>
         <ul className="list-disc space-y-1 pl-5">
           <li>Nome</li>
           <li>Número de WhatsApp</li>
@@ -29,7 +29,7 @@ export default function PrivacidadePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">2. Finalidade do tratamento</h2>
+        <h2 className="text-lg font-semibold text-noite">2. Finalidade do tratamento</h2>
         <ul className="list-disc space-y-1 pl-5">
           <li>Prestação do serviço contratado (liberação e operação no WhatsApp)</li>
           <li>Processamento de pagamentos e suporte ao cliente</li>
@@ -39,17 +39,17 @@ export default function PrivacidadePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">3. Compartilhamento</h2>
+        <h2 className="text-lg font-semibold text-noite">3. Compartilhamento</h2>
         <p>Podemos compartilhar dados estritamente necessários com:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong className="text-white">Asaas</strong> — processamento de pagamentos PIX
+            <strong className="text-noite">Asaas</strong> — processamento de pagamentos PIX
           </li>
           <li>
-            <strong className="text-white">Evolution API / WhatsApp</strong> — entrega de mensagens
+            <strong className="text-noite">Evolution API / WhatsApp</strong> — entrega de mensagens
           </li>
           <li>
-            <strong className="text-white">Railway / provedores de infraestrutura</strong> — hospedagem
+            <strong className="text-noite">Railway / provedores de infraestrutura</strong> — hospedagem
             e banco de dados
           </li>
         </ul>
@@ -57,7 +57,7 @@ export default function PrivacidadePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">4. Seus direitos (LGPD)</h2>
+        <h2 className="text-lg font-semibold text-noite">4. Seus direitos (LGPD)</h2>
         <p>Você pode solicitar:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>Confirmação e acesso aos dados</li>
@@ -67,14 +67,14 @@ export default function PrivacidadePage() {
         </ul>
         <p>
           Solicitações:{" "}
-          <a href={`mailto:${COMPANY.email}`} className="text-accent hover:underline">
+          <a href={`mailto:${COMPANY.email}`} className="text-azul hover:underline">
             {COMPANY.email}
           </a>
         </p>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">5. Retenção e segurança</h2>
+        <h2 className="text-lg font-semibold text-noite">5. Retenção e segurança</h2>
         <p>
           Mantemos os dados pelo tempo necessário à prestação do serviço, obrigações legais e
           resolução de disputas. Adotamos medidas técnicas e organizacionais para proteger as
@@ -83,15 +83,15 @@ export default function PrivacidadePage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-white">6. Controlador</h2>
+        <h2 className="text-lg font-semibold text-noite">6. Controlador</h2>
         <p>
-          <strong className="text-white">{COMPANY.legalName}</strong>
+          <strong className="text-noite">{COMPANY.legalName}</strong>
           {COMPANY.cnpj ? ` — CNPJ ${COMPANY.cnpj}` : ""}
         </p>
         <p>{formatCompanyAddress()}</p>
         <p>
           E-mail do encarregado/contato:{" "}
-          <a href={`mailto:${COMPANY.email}`} className="text-accent hover:underline">
+          <a href={`mailto:${COMPANY.email}`} className="text-azul hover:underline">
             {COMPANY.email}
           </a>
         </p>
