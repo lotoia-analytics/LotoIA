@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.routing import APIRoute
@@ -13,6 +14,8 @@ from fastapi.testclient import TestClient
 from backend.panel import app as panel
 from backend.panel import auth, queries
 from lotoia.authentication import AuthenticationService
+from lotoia.clients.draw_schedule import SAO_PAULO
+from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import AuthSession, get_session
 from lotoia.operations.lot_checking import check_lot
 from lotoia.operations.lot_creation import create_lot
@@ -88,6 +91,26 @@ def test_wrong_passwords_lock_only_who_typed_them(client: TestClient) -> None:
         assert client.post("/api/login", json=wrong, headers=stranger).status_code == 401
     assert client.post("/api/login", json=LOGIN, headers=stranger).status_code == 429
     assert client.post("/api/login", json=LOGIN, headers=owner).status_code == 200
+
+
+@pytest.mark.parametrize("hour", ["19:59", "20:55", "23:30"])
+def test_home_keeps_the_contest_until_its_result(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch, hour: str
+) -> None:
+    moment = datetime.fromisoformat(f"2026-12-23T{hour}").replace(tzinfo=SAO_PAULO)
+    monkeypatch.setattr(queries, "DB", db_path)
+    monkeypatch.setattr(queries, "datetime", SimpleNamespace(now=lambda _zone: moment))
+
+    def shown() -> tuple[int, str, str]:
+        draw = queries._next_draw()
+        return draw["contest"], draw["draw_at"][:16], draw["bets_close_at"][:16]
+
+    assert shown() == (LATEST + 1, "2026-12-23T21:00", "2026-12-23T20:00")
+    if hour == "23:30":
+        ContestRepository(db_path).save_official_history_contest(
+            {"concurso": LATEST + 1, "data": "23/12/2026", "dezenas": [f"{n:02d}" for n in range(1, 16)]}
+        )
+        assert shown() == (LATEST + 2, "2026-12-24T17:00", "2026-12-24T16:00")
 
 
 def test_pages_read_the_saved_lots(client: TestClient, db_path: Path) -> None:

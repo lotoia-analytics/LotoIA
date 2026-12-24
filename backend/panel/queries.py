@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy import func
 
-from lotoia.clients.draw_schedule import SAO_PAULO, bets_close, next_open_draw, resolve_open_contest
+from lotoia.clients.draw_schedule import SAO_PAULO, bets_close, next_contest, next_open_draw
 from lotoia.data.loader import load_draws_from_database
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -393,9 +393,12 @@ def _latest_result(lots: Sequence[LotCards], checks: Mapping[int, LotCheck]) -> 
 
 
 def _next_draw() -> dict[str, Any]:
-    draw = next_open_draw(datetime.now(UTC))
+    """O concurso fica na tela até o resultado sair, mesmo com as apostas encerradas."""
+    now = datetime.now(UTC)
+    contest, closed_draw = next_contest(DB, now)
+    draw = closed_draw or next_open_draw(now)
     return {
-        "contest": resolve_open_contest(DB),
+        "contest": contest,
         "draw_at": draw.astimezone(SAO_PAULO).isoformat(),
         "bets_close_at": bets_close(draw).astimezone(SAO_PAULO).isoformat(),
     }

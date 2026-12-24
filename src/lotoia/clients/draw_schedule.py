@@ -75,8 +75,8 @@ def next_open_draw(now: datetime | None = None) -> datetime:
         day += timedelta(days=1)
 
 
-def _closed_without_result(latest_draw: date, now: datetime) -> bool:
-    """Diz se as apostas do próximo concurso do banco já fecharam, com ou sem o sorteio feito."""
+def _closed_draw(latest_draw: date, now: datetime) -> datetime | None:
+    """Sorteio do próximo concurso do banco, se as apostas já fecharam e o resultado não entrou."""
     today = now.astimezone(SAO_PAULO).date()
     for day in (today + timedelta(days=1), today, today - timedelta(days=1)):
         draw = scheduled_draw(day)
@@ -84,18 +84,26 @@ def _closed_without_result(latest_draw: date, now: datetime) -> bool:
             continue
         if day.weekday() == SUNDAY and latest_draw == day - timedelta(days=1):
             continue  # Quando a Caixa sorteia no sábado, é no lugar do domingo.
-        return latest_draw < day
-    return False
+        return draw if latest_draw < day else None
+    return None
 
 
-def resolve_open_contest(db_path: Path = DEFAULT_DATABASE_PATH) -> int | None:
-    """Próximo concurso que ainda aceita apostas."""
+def next_contest(
+    db_path: Path = DEFAULT_DATABASE_PATH, now: datetime | None = None
+) -> tuple[int | None, datetime | None]:
+    """Próximo concurso sem resultado e o sorteio dele, se as apostas já fecharam."""
     target = resolve_next_target_contest(db_path)
     if target is None:
-        return None
+        return None, None
     latest = ContestRepository(db_path).get_official_history_contest(target - 1) or {}
     try:
         latest_draw = datetime.strptime(str(latest.get("data") or "").strip(), "%d/%m/%Y").date()
     except ValueError:
-        return target
-    return target + 1 if _closed_without_result(latest_draw, _now()) else target
+        return target, None
+    return target, _closed_draw(latest_draw, now or _now())
+
+
+def resolve_open_contest(db_path: Path = DEFAULT_DATABASE_PATH) -> int | None:
+    """Próximo concurso que ainda aceita apostas."""
+    target, closed_draw = next_contest(db_path)
+    return target + 1 if target is not None and closed_draw is not None else target
