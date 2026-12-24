@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,6 +26,11 @@ CHECK_INTERVAL_SECONDS = 10 * 60
 # A Caixa pode adiar um sorteio previsto: passadas estas horas sem resultado, a busca fica mais espaçada.
 FREQUENT_CHECKS = timedelta(hours=15)
 SLOW_INTERVAL = timedelta(hours=1)
+
+
+SATURDAY = 5
+# Em fim de semana de eleição, por exemplo, a Caixa antecipa o sorteio de domingo para sábado à noite.
+MOVED_DRAW_TIME = time(21, 0)
 
 
 def last_draw_at(now: datetime) -> datetime:
@@ -46,6 +51,17 @@ def is_result_pending(latest_draw_date: str | None, now: datetime) -> bool:
     return latest < last_draw_at(now).date()
 
 
+def may_have_moved_draw(latest_draw_date: str | None, now: datetime) -> bool:
+    """Diz se é sábado à noite, sem sorteio previsto, e nada foi gravado neste dia."""
+    current = now.astimezone(SAO_PAULO)
+    today = current.strftime("%d/%m/%Y")
+    return (
+        current.weekday() == SATURDAY
+        and current.time() >= MOVED_DRAW_TIME
+        and str(latest_draw_date or "").strip() != today
+    )
+
+
 class ResultAutoSync:
     def __init__(self, repository: ContestRepository, service: ResultSyncService) -> None:
         self.repository = repository
@@ -56,9 +72,12 @@ class ResultAutoSync:
         """Uma verificação. Devolve os concursos novos gravados."""
         current = now or datetime.now(SAO_PAULO)
         before = self.repository.get_latest_contest_record() or {}
-        if not is_result_pending(before.get("data"), current):
+        if is_result_pending(before.get("data"), current):
+            waiting_long = current - last_draw_at(current) > FREQUENT_CHECKS
+        elif may_have_moved_draw(before.get("data"), current):
+            waiting_long = True
+        else:
             return []
-        waiting_long = current - last_draw_at(current) > FREQUENT_CHECKS
         if waiting_long and self._last_attempt and current - self._last_attempt < SLOW_INTERVAL:
             return []
         self._last_attempt = current
