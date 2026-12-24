@@ -38,7 +38,12 @@ class _Client:
         ("21/12/2026", "22/12/2026 21:00", True),
         ("21/12/2026", "23/12/2026 08:00", True),
         ("22/12/2026", "23/12/2026 08:00", False),
-        ("19/12/2026", "20/12/2026 22:00", False),  # domingo não tem sorteio
+        ("18/12/2026", "19/12/2026 22:00", False),  # sábado não tem sorteio
+        ("18/12/2026", "20/12/2026 10:59", False),
+        ("18/12/2026", "20/12/2026 11:00", True),  # domingo é às 11h
+        ("23/12/2026", "24/12/2026 16:59", False),
+        ("23/12/2026", "24/12/2026 17:00", True),  # véspera de Natal é às 17h
+        ("24/12/2026", "25/12/2026 22:00", False),  # Natal não tem sorteio
         (None, "22/12/2026 10:00", True),
     ],
 )
@@ -70,4 +75,21 @@ def test_checks_hourly_when_there_was_no_draw(tmp_path: Path) -> None:
 
     for time in ("13:00", "13:10", "13:50", "14:00"):
         auto_sync.tick(_at(f"23/12/2026 {time}"))
+    assert client.calls == 2
+
+
+def test_saturday_night_is_checked_hourly_in_case_the_draw_was_moved(tmp_path: Path) -> None:
+    auto_sync, client = _auto_sync(tmp_path)
+    client.latest = _contest(3861, "18/12/2026")
+    auto_sync.repository.save_contest(client.latest.to_contest_record())
+
+    auto_sync.tick(_at("19/12/2026 20:50"))
+    assert client.calls == 0
+    auto_sync.tick(_at("19/12/2026 21:00"))
+    auto_sync.tick(_at("19/12/2026 21:30"))
+    assert client.calls == 1
+
+    client.latest = _contest(3862, "19/12/2026")
+    assert auto_sync.tick(_at("19/12/2026 22:00")) == [3862]
+    assert auto_sync.tick(_at("19/12/2026 23:30")) == []
     assert client.calls == 2

@@ -13,6 +13,7 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from lotoia.clients.draw_schedule import scheduled_draw
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
 from lotoia.ingestion.result_sync_service import ResultSyncService
@@ -21,20 +22,23 @@ from lotoia.operations.contest_prizes import PrizeFiller
 logger = logging.getLogger(__name__)
 
 SAO_PAULO = ZoneInfo("America/Sao_Paulo")
-DRAW_TIME = time(21, 0)
-SUNDAY = 6
 CHECK_INTERVAL_SECONDS = 10 * 60
-# Em feriado não há sorteio: passadas estas horas sem resultado, a busca fica mais espaçada.
+# A Caixa pode adiar um sorteio previsto: passadas estas horas sem resultado, a busca fica mais espaçada.
 FREQUENT_CHECKS = timedelta(hours=15)
 SLOW_INTERVAL = timedelta(hours=1)
 
 
+SATURDAY = 5
+# Em fim de semana de eleição, por exemplo, a Caixa antecipa o sorteio de domingo para sábado à noite.
+MOVED_DRAW_TIME = time(21, 0)
+
+
 def last_draw_at(now: datetime) -> datetime:
-    """Horário do sorteio mais recente, de segunda a sábado às 21h de Brasília."""
+    """Horário do sorteio previsto mais recente, pelo calendário da Lotofácil."""
     current = now.astimezone(SAO_PAULO)
-    draw = datetime.combine(current.date(), DRAW_TIME, tzinfo=SAO_PAULO)
-    while draw > current or draw.weekday() == SUNDAY:
-        draw -= timedelta(days=1)
+    day = current.date()
+    while (draw := scheduled_draw(day)) is None or draw > current:
+        day -= timedelta(days=1)
     return draw
 
 
@@ -47,6 +51,17 @@ def is_result_pending(latest_draw_date: str | None, now: datetime) -> bool:
     return latest < last_draw_at(now).date()
 
 
+def may_have_moved_draw(latest_draw_date: str | None, now: datetime) -> bool:
+    """Diz se é sábado à noite, sem sorteio previsto, e nada foi gravado neste dia."""
+    current = now.astimezone(SAO_PAULO)
+    today = current.strftime("%d/%m/%Y")
+    return (
+        current.weekday() == SATURDAY
+        and current.time() >= MOVED_DRAW_TIME
+        and str(latest_draw_date or "").strip() != today
+    )
+
+
 class ResultAutoSync:
     def __init__(self, repository: ContestRepository, service: ResultSyncService) -> None:
         self.repository = repository
@@ -57,9 +72,12 @@ class ResultAutoSync:
         """Uma verificação. Devolve os concursos novos gravados."""
         current = now or datetime.now(SAO_PAULO)
         before = self.repository.get_latest_contest_record() or {}
-        if not is_result_pending(before.get("data"), current):
+        if is_result_pending(before.get("data"), current):
+            waiting_long = current - last_draw_at(current) > FREQUENT_CHECKS
+        elif may_have_moved_draw(before.get("data"), current):
+            waiting_long = True
+        else:
             return []
-        waiting_long = current - last_draw_at(current) > FREQUENT_CHECKS
         if waiting_long and self._last_attempt and current - self._last_attempt < SLOW_INTERVAL:
             return []
         self._last_attempt = current
