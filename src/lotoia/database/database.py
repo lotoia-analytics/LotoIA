@@ -819,6 +819,25 @@ class GeneratedGame(Base):
     context_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
+class PlacedBet(Base):
+    """Cartão de um lote que o dono marcou como apostado na Caixa."""
+
+    __tablename__ = "placed_bets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    generation_event_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    card_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost: Mapped[float] = mapped_column(Float, nullable=False)
+    placed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    __table_args__ = (
+        UniqueConstraint("generation_event_id", "card_number", name="uq_placed_bets_lot_card"),
+    )
+
+
 class OperationalStructuralMemory(Base):
     __tablename__ = "operational_structural_memory"
 

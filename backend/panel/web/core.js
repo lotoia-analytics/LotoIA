@@ -8,6 +8,7 @@ export const money = (value) => (value === null || value === undefined ? 'a divu
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const cards = (n) => plural(n, 'cartão', 'cartões');
 export const lotText = (lot) => `Lote ${lot.id}: ${cards(lot.cards)} de ${lot.size} dezenas`;
+export const betPath = (id) => `#/historico/${id}/apostar`;
 export const seq = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 export const day = (iso) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 

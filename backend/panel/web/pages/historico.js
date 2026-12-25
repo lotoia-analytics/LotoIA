@@ -1,6 +1,7 @@
 import { html, useState } from '../vendor/htm-preact.js';
-import { cards, day, downloadCsv, go, lotText, money, plural, two, useApi } from '../core.js';
+import { betPath, cards, day, downloadCsv, go, lotText, money, plural, two, useApi } from '../core.js';
 import { Big, Chips, Load, Numbers, Select } from '../ui.js';
+import { Apostar } from './apostar.js';
 
 const SITUATIONS = { premiado: ['Premiado', 'good'], sem_premio: ['Sem prêmio', 'muted'], a_conferir: ['A conferir', 'warn'], fora: ['Fora da conferência', 'muted'] };
 const SHOWN = 30;
@@ -18,10 +19,12 @@ const Detail = ({ id }) => {
   return html`<section class="box" style="flex: 1.8 1 420px"><${Load} from=${view}>${(lot) => {
     const checked = lot.drawn.length > 0;
     const rows = checked ? lot.prized_cards : lot.all_cards.map((numbers, i) => ({ card: i + 1, numbers }));
-    return html`<div class="stack tight"><h2>${lotText(lot)}</h2><p class="muted">Gerado em ${day(lot.date)}. ${about(lot)}</p></div>
+    return html`<div class="stack tight"><h2>${lotText(lot)}</h2><p class="muted">Gerado em ${day(lot.date)}. ${about(lot)}</p>
+        ${lot.bets > 0 && html`<p><strong>${lot.bets} de ${cards(lot.cards)} apostados</strong>, ${money(lot.spent)} gastos.</p>`}</div>
+      ${lot.can_bet && html`<div><a class="btn" href=${betPath(lot.id)}>${lot.bets === lot.cards ? 'Ver apostas' : lot.bets ? 'Continuar apostando' : 'Apostar'}</a></div>`}
       <div class="chips">${lot.ready && html`<a class="chip on" href="#/conferir/lote/${lot.id}">Conferir</a>`}<a class="chip" href="#/cobertura/${lot.id}">Ver cobertura</a>
-        ${rows.length > 0 && html`<button type="button" class="chip" onClick=${() => downloadCsv(`lote-${lot.id}`, ['Cartão', 'Dezenas', 'Acertos', 'Prêmio'], rows.map((r) => [r.card, r.numbers.map(two).join(' '), r.hits, checked ? money(r.value) : '']))}>Baixar CSV</button>`}</div>
-      <div class="stack" style="gap: 12px">${rows.map((row) => html`<div key=${row.card} class="card-line"><strong>Cartão ${row.card}</strong><${Numbers} numbers=${row.numbers} drawn=${lot.drawn} />${checked && html`<span class="good" style="font-weight: 700">${row.hits} acertos, ${money(row.value)}</span>`}</div>`)}</div>`;
+        ${rows.length > 0 && html`<button type="button" class="chip" onClick=${() => downloadCsv(`lote-${lot.id}`, ['Cartão', 'Dezenas', 'Apostado', 'Acertos', 'Prêmio'], rows.map((r) => [r.card, r.numbers.map(two).join(' '), lot.bet_cards.includes(r.card) ? 'Sim' : '', r.hits, checked ? money(r.value) : '']))}>Baixar CSV</button>`}</div>
+      <div class="stack" style="gap: 12px">${rows.map((row) => html`<div key=${row.card} class="card-line"><strong>Cartão ${row.card}${lot.bet_cards.includes(row.card) && html`<br /><span class="good small">✓ Apostado</span>`}</strong><${Numbers} numbers=${row.numbers} drawn=${lot.drawn} />${checked && html`<span class="good" style="font-weight: 700">${row.hits} acertos, ${money(row.value)}</span>`}</div>`)}</div>`;
   }}<//></section>`;
 };
 
@@ -57,7 +60,7 @@ function Lots({ lots, picked }) {
     <div class="row">
       <section class="box stack" style="flex: 1 1 340px; gap: 4px; padding: 14px">
         ${rows.slice(0, shown).map((lot) => html`<button key=${lot.id} type="button" class="pick ${lot === current ? 'on' : ''}" aria-pressed=${String(lot === current)} onClick=${() => go('historico', lot.id)}>
-          <span style="flex: 1 1 150px"><strong>Lote ${lot.id}</strong><br /><span class="muted small">${cards(lot.cards)} de ${lot.size}${lot.contest ? `, concurso ${lot.contest}` : ''}</span></span>
+          <span style="flex: 1 1 150px"><strong>Lote ${lot.id}</strong><br /><span class="muted small">${cards(lot.cards)} de ${lot.size}${lot.contest ? `, concurso ${lot.contest}` : ''}</span>${lot.bets > 0 && html`<br /><span class="muted small">${lot.bets} apostados, ${money(lot.spent)}</span>`}</span>
           <span style="text-align: right; margin-left: auto"><strong class=${SITUATIONS[lot.situation][1]}>${situation(lot)}</strong>${lot.prized > 0 && html`<br /><span class="muted small">melhor ${lot.best}, ${money(lot.value)}</span>`}</span>
         </button>`)}
         ${shown < rows.length && html`<button type="button" class="btn soft" onClick=${() => setShown((n) => n + SHOWN)}>Ver mais lotes</button>`}
@@ -68,6 +71,10 @@ function Lots({ lots, picked }) {
 }
 
 export function Historico({ route }) {
+  return route[1] === 'apostar' ? html`<${Apostar} key=${route[0]} id=${route[0]} />` : html`<${Lotes} route=${route} />`;
+}
+
+function Lotes({ route }) {
   const lots = useApi('lots');
   return html`<div class="page"><h1>Histórico</h1><${Load} from=${lots}>${(all) => all.length ? html`<${Lots} lots=${all} picked=${route[0]} />` : html`<p class="muted">Nenhum lote ainda.</p>`}<//></div>`;
 }

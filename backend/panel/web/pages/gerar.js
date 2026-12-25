@@ -1,5 +1,5 @@
 import { html, useState } from '../vendor/htm-preact.js';
-import { api, cards, lotText, pct, seq, useAction, useApi } from '../core.js';
+import { api, betPath, cards, lotText, pct, seq, useAction, useApi } from '../core.js';
 import { Chips, Failure, Load, Numbers, Select } from '../ui.js';
 
 const STEP = 5;
@@ -37,6 +37,7 @@ const Created = ({ lot }) => html`<section class="box stack" style="flex: 2.2 1 
     <h2>${lotText(lot)}</h2>
     <p class="muted">Gravado no Histórico, para o concurso ${lot.contest}.${lot.repeated_removed > 0 ? ` ${cards(lot.repeated_removed)} de fora, por já terem sido gerados antes.` : ''}</p>
     ${lot.ready && html`<div><a class="chip on" href="#/conferir">Esse concurso já saiu: conferir</a></div>`}
+    ${lot.can_bet && html`<div><a class="btn" href=${betPath(lot.id)}>Apostar</a></div>`}
     <div class="stack" style="gap: 10px">${lot.all_cards.map((card, i) => html`<div key=${i} class="card-line"><strong style="width: 32px">${i + 1}</strong><${Numbers} numbers=${card} /></div>`)}</div>`
     : html`<h2>Seus cartões aparecem aqui</h2><p class="muted">Escolha a quantidade e o tamanho, depois aperte Gerar.</p>`}
 </section>`;

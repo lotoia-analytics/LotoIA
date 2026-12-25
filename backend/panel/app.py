@@ -33,6 +33,7 @@ from lotoia.operations.lot_creation import (  # noqa: E402
     create_lot,
     resolve_target,
 )
+from lotoia.operations.placed_bets import ensure_placed_bets_table, mark_bet  # noqa: E402
 from lotoia.statistics.lot_report import chance_prize_share  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,11 @@ class NewLot(BaseModel):
     quantity: int
     size: int
     target: int | None = None
+
+
+class Bet(BaseModel):
+    card: int
+    placed: bool
 
 
 class Card(BaseModel):
@@ -95,6 +101,13 @@ def lot(lot_id: int) -> dict[str, Any]:
 def check(lot_id: int) -> dict[str, Any]:
     check_lot(lot_id)
     return queries.lot_view(lot_id)
+
+
+@api.post("/lots/{lot_id}/bets")
+def bet(lot_id: int, order: Bet) -> dict[str, Any]:
+    """Anota que o cartão foi apostado no app da Caixa; não faz a aposta."""
+    mark_bet(lot_id, order.card, placed=order.placed, db_path=queries.DB)
+    return queries.bets_view(lot_id)
 
 
 @api.post("/sync")
@@ -159,6 +172,7 @@ def size_coverage(size: int, spread: bool = True) -> dict[str, Any]:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     enforce_cloud_runtime_policy(DEFAULT_DATABASE_PATH)
+    ensure_placed_bets_table(DEFAULT_DATABASE_PATH)
     yield
 
 
