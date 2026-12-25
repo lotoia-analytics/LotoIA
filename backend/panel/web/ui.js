@@ -1,5 +1,5 @@
 // Peças de tela repetidas nas páginas.
-import { html, useState } from './vendor/htm-preact.js';
+import { html, useEffect, useState } from './vendor/htm-preact.js';
 import { cards, dec, money, plural, seq, two } from './core.js';
 
 const PATHS = {
@@ -47,6 +47,20 @@ export const Grid25 = ({ state }) => html`<div class="grid25">
 export const Numbers = ({ numbers, drawn }) => html`<span class="nums">
   ${numbers.map((n) => html`<span key=${n} class="num ${drawn?.includes(n) ? 'hit' : ''}">${two(n)}</span>`)}
 </span>`;
+
+// Copia os cartões, um por linha: "01 05 10".
+export function Copy({ cards: list, label, kind = 'btn soft' }) {
+  const [said, setSaid] = useState(null);
+  useEffect(() => {
+    if (!said) return undefined;
+    const timer = setTimeout(() => setSaid(null), 2500);
+    return () => clearTimeout(timer);
+  }, [said]);
+  const copy = () => Promise.resolve()
+    .then(() => navigator.clipboard.writeText(list.map((numbers) => numbers.map(two).join(' ')).join('\n')))
+    .then(() => setSaid({ text: 'Copiado ✓' }), () => setSaid({ text: 'Não copiou' }));
+  return html`<button type="button" class=${kind} aria-live="polite" onClick=${copy}>${said?.text ?? label}</button>`;
+}
 
 export const Bar = ({ share, thin }) => html`<span class="bar ${thin ? 'thin' : ''}"><span style=${{ width: `${Math.min(100, 100 * share)}%` }}></span></span>`;
 

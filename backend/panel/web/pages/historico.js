@@ -1,6 +1,6 @@
 import { html, useState } from '../vendor/htm-preact.js';
 import { betPath, cards, day, downloadCsv, go, lotText, money, plural, two, useApi } from '../core.js';
-import { Big, Chips, Load, Numbers, Select } from '../ui.js';
+import { Big, Chips, Copy, Load, Numbers, Select } from '../ui.js';
 import { Apostar } from './apostar.js';
 
 const SITUATIONS = { premiado: ['Premiado', 'good'], sem_premio: ['Sem prêmio', 'muted'], a_conferir: ['A conferir', 'warn'], fora: ['Fora da conferência', 'muted'] };
@@ -23,8 +23,9 @@ const Detail = ({ id }) => {
         ${lot.bets > 0 && html`<p><strong>${lot.bets} de ${cards(lot.cards)} apostados</strong>, ${money(lot.spent)} gastos.</p>`}</div>
       ${lot.can_bet && html`<div><a class="btn" href=${betPath(lot.id)}>${lot.bets === lot.cards ? 'Ver apostas' : lot.bets ? 'Continuar apostando' : 'Apostar'}</a></div>`}
       <div class="chips">${lot.ready && html`<a class="chip on" href="#/conferir/lote/${lot.id}">Conferir</a>`}<a class="chip" href="#/cobertura/${lot.id}">Ver cobertura</a>
+        <${Copy} key=${`lote-${lot.id}`} kind="chip" cards=${lot.all_cards} label="Copiar lote" />
         ${rows.length > 0 && html`<button type="button" class="chip" onClick=${() => downloadCsv(`lote-${lot.id}`, ['Cartão', 'Dezenas', 'Apostado', 'Acertos', 'Prêmio'], rows.map((r) => [r.card, r.numbers.map(two).join(' '), lot.bet_cards.includes(r.card) ? 'Sim' : '', r.hits, checked ? money(r.value) : '']))}>Baixar CSV</button>`}</div>
-      <div class="stack" style="gap: 12px">${rows.map((row) => html`<div key=${row.card} class="card-line"><strong>Cartão ${row.card}${lot.bet_cards.includes(row.card) && html`<br /><span class="good small">✓ Apostado</span>`}</strong><${Numbers} numbers=${row.numbers} drawn=${lot.drawn} />${checked && html`<span class="good" style="font-weight: 700">${row.hits} acertos, ${money(row.value)}</span>`}</div>`)}</div>`;
+      <div class="stack" style="gap: 12px">${rows.map((row) => html`<div key=${row.card} class="card-line"><strong>Cartão ${row.card}${lot.bet_cards.includes(row.card) && html`<br /><span class="good small">✓ Apostado</span>`}<${Copy} kind="chip" cards=${[row.numbers]} label="Copiar" /></strong><${Numbers} numbers=${row.numbers} drawn=${lot.drawn} />${checked && html`<span class="good" style="font-weight: 700">${row.hits} acertos, ${money(row.value)}</span>`}</div>`)}</div>`;
   }}<//></section>`;
 };
 

@@ -75,6 +75,7 @@ label.lab { display: block; margin-bottom: 6px; }
 .num.hit { background: var(--accent); color: var(--on-accent); }
 .card-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 .card-line > strong { width: 90px; }
+.card-line .chip { min-height: 38px; margin-top: 6px; padding: 0 9px; font-size: 14px; white-space: nowrap; }
 .card-line > .nums { flex: 0 1 auto; max-width: calc(100% - 108px); }
 
 /* Apostar */
