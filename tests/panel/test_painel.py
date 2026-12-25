@@ -19,6 +19,7 @@ from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import AuthSession, get_session
 from lotoia.operations.lot_checking import check_lot
 from lotoia.operations.lot_creation import create_lot
+from lotoia.operations.placed_bets import ensure_placed_bets_table, load_placed_bets
 from tests.panel.conftest import LATEST
 
 EMAIL, PASSWORD = "dono@exemplo.com", "Senha-de-teste-1"
@@ -158,7 +159,45 @@ def test_queries(client: TestClient) -> None:
 def test_screen_is_served_with_its_files(client: TestClient) -> None:
     page = client.get("/")
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
-    for path in ("app.js", "core.js", "ui.js", "app.css", "vendor/htm-preact.js", "pages/consultas.js", "img/favicon.png"):
+    for path in ("app.js", "core.js", "ui.js", "app.css", "vendor/htm-preact.js", "pages/consultas.js", "pages/apostar.js", "img/favicon.png"):
         assert client.get(f"/{path}").status_code == 200, path
     assert client.get("/health").json()["status"] == "ok"
     assert client.get("/app.py").status_code == 404
+
+
+def test_bets_are_noted_card_by_card(client: TestClient, db_path: Path) -> None:
+    lot = create_lot(quantity=3, card_size=16, seed=2, db_path=db_path)
+    client.post("/api/login", json=LOGIN)
+    url = f"/api/lots/{lot.lot_id}"
+    before = client.get(url).json()
+    assert (before["can_bet"], before["card_cost"], before["bet_cards"]) == (True, 56.0, [])
+
+    for card in (3, 1, 1):
+        saved = client.post(f"{url}/bets", json={"card": card, "placed": True})
+        assert saved.status_code == 200
+    assert saved.json() == {"bet_cards": [1, 3], "bets": 2, "spent": 112.0}
+    [listed] = client.get("/api/lots").json()
+    assert (listed["bets"], listed["spent"]) == (2, 112.0)
+    assert client.get("/api/home").json()["waiting"][0]["bets"] == 2
+
+    client.post(f"{url}/bets", json={"card": 3, "placed": False})
+    assert client.get(url).json()["bet_cards"] == [1]
+    for wrong in (0, 4):
+        assert client.post(f"{url}/bets", json={"card": wrong, "placed": True}).status_code == 422
+    assert client.post("/api/lots/999/bets", json={"card": 1, "placed": True}).status_code == 422
+
+
+def test_what_cannot_be_bet(client: TestClient, db_path: Path) -> None:
+    drawn = create_lot(quantity=1, card_size=15, target_contest=LATEST, seed=1, db_path=db_path)
+    large = create_lot(quantity=1, card_size=21, seed=2, db_path=db_path)
+    client.post("/api/login", json=LOGIN)
+    for lot in (drawn, large):
+        assert not client.get(f"/api/lots/{lot.lot_id}").json()["can_bet"]
+    refused = client.post(f"/api/lots/{large.lot_id}/bets", json={"card": 1, "placed": True})
+    assert refused.status_code == 422 and "até 20" in refused.json()["detail"]
+
+
+def test_bets_table_is_created_once(db_path: Path) -> None:
+    ensure_placed_bets_table(db_path)
+    ensure_placed_bets_table(db_path)
+    assert load_placed_bets(db_path) == {}

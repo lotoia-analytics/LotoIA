@@ -9,7 +9,13 @@ from typing import Any
 
 from sqlalchemy import func
 
-from lotoia.clients.draw_schedule import SAO_PAULO, bets_close, next_contest, next_open_draw
+from lotoia.clients.draw_schedule import (
+    SAO_PAULO,
+    bets_close,
+    next_contest,
+    next_open_draw,
+    resolve_open_contest,
+)
 from lotoia.data.loader import load_draws_from_database
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -21,6 +27,7 @@ from lotoia.operations.contest_prizes import load_contest_prizes
 from lotoia.operations.generation_performance import load_generation_performance
 from lotoia.operations.lot_cards import LotCards, LotCheck, load_latest_checks, load_lot_cards
 from lotoia.operations.lot_checking import checkable_lot_ids
+from lotoia.operations.placed_bets import bet_cost, load_placed_bets
 from lotoia.statistics.contest_queries import (
     QUERY_LABELS,
     ContestHistory,
@@ -267,6 +274,7 @@ def _lot_row(
     waiting: set[int],
     prizes: Mapping[int, Mapping[int, float]],
     latest: int,
+    bets: Mapping[int, float],
 ) -> dict[str, Any]:
     prized = [h for h in check.hits if h >= PRIZE_HITS] if check else []
     values = prizes.get(check.contest, {}) if check else {}
@@ -285,14 +293,21 @@ def _lot_row(
         "value": total_prize(card_prize(lot.card_size, h, values) for h in prized)
         if prized
         else None,
+        "bets": len(bets),
+        "spent": round(sum(bets.values()), 2),
     }
 
 
 def lots_view() -> list[dict[str, Any]]:
     lots, checks, waiting = load_lot_cards(DB), load_latest_checks(DB), checkable_lot_ids(DB)
     prizes = load_contest_prizes(DB, contests={check.contest for check in checks.values()})
-    latest = _history_version()[1]
-    return [_lot_row(lot, checks.get(lot.lot_id), waiting, prizes, latest) for lot in lots]
+    latest, bets = _history_version()[1], load_placed_bets(DB)
+    return [
+        _lot_row(
+            lot, checks.get(lot.lot_id), waiting, prizes, latest, bets.get(lot.lot_id, {})
+        )
+        for lot in lots
+    ]
 
 
 def _lot(lot_id: int) -> LotCards:
@@ -308,13 +323,25 @@ def _drawn(contest: int | None) -> list[int]:
     return [] if position is None else sorted(past.draws[position].numbers)
 
 
+def bets_view(lot_id: int) -> dict[str, Any]:
+    """Cartões do lote já marcados como apostados na Caixa."""
+    bets = load_placed_bets(DB, lot_ids=[lot_id]).get(lot_id, {})
+    return {"bet_cards": list(bets), "bets": len(bets), "spent": round(sum(bets.values()), 2)}
+
+
 def lot_view(lot_id: int) -> dict[str, Any]:
     lot = _lot(lot_id)
     check = load_latest_checks(DB).get(lot_id)
     prizes = load_contest_prizes(DB, contests=[check.contest]) if check else {}
-    row = _lot_row(lot, check, checkable_lot_ids(DB), prizes, _history_version()[1])
+    latest = _history_version()[1]
+    row = _lot_row(lot, check, checkable_lot_ids(DB), prizes, latest, {})
+    cost = bet_cost(lot.card_size)
     return {
         **row,
+        **bets_view(lot_id),
+        "card_cost": cost,
+        "can_bet": cost is not None and (lot.target_contest or 0) > latest,
+        "open_contest": resolve_open_contest(DB),
         "drawn": _drawn(check.contest) if check else [],
         "all_cards": [list(card) for card in lot.cards],
         "prized_cards": _prized(lot, check, prizes[check.contest]) if check else [],
@@ -418,14 +445,14 @@ def _totals() -> dict[str, Any]:
 
 def home_view() -> dict[str, Any]:
     lots, checks, waiting = load_lot_cards(DB), load_latest_checks(DB), checkable_lot_ids(DB)
-    latest = _history_version()[1]
+    latest, bets = _history_version()[1], load_placed_bets(DB)
     return {
         "next": _next_draw(),
         "result": _latest_result(lots, checks),
         "latest_contest": contest_view(),
         "cycle": _cycle(history()),
         "waiting": [
-            _lot_row(lot, None, waiting, {}, latest)
+            _lot_row(lot, None, waiting, {}, latest, bets.get(lot.lot_id, {}))
             for lot in lots
             if lot.lot_id in waiting and lot.lot_id not in checks
         ],

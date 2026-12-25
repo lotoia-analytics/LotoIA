@@ -41,3 +41,12 @@ python -m pytest tests/panel
   quando o serviço reinicia.
 - Encerrar todas as sessões: `UPDATE auth_sessions SET status = 'ended' WHERE
   runtime_origin = 'painel_novo'`.
+
+## Apostar
+
+O botão "Apostar" de um lote mostra um cartão por vez para marcar no app da Caixa. O
+painel não registra nem paga a aposta. O "Já joguei" só grava o cartão e o preço do
+dia em `placed_bets`, tabela criada quando o serviço sobe.
+
+O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a Caixa
+mudar o preço, mude ali: o que já foi marcado guarda o valor antigo.

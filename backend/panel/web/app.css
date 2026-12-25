@@ -47,6 +47,7 @@ button:disabled { cursor: default; opacity: .6; }
 
 /* Controles */
 .btn { min-height: 46px; padding: 0 20px; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 600; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .btn:hover:enabled { background: #3d50ff; }
 .btn.soft { background: var(--raised); color: var(--ink); }
 .btn.soft:hover:enabled { background: var(--line); }
@@ -73,8 +74,18 @@ label.lab { display: block; margin-bottom: 6px; }
 .num { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--raised); color: var(--muted); }
 .num.hit { background: var(--accent); color: var(--on-accent); }
 .card-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
-.card-line > strong { width: 82px; }
-.card-line > .nums { flex: 0 1 auto; max-width: calc(100% - 100px); }
+.card-line > strong { width: 90px; }
+.card-line > .nums { flex: 0 1 auto; max-width: calc(100% - 108px); }
+
+/* Apostar */
+.bet { width: 100%; max-width: 440px; }
+.bet .grid25 { max-width: none; font-size: 24px; }
+.bet .ball.hit { font-weight: 800; }
+.turns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; }
+.mini { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); font-weight: 600; color: var(--muted); }
+.mini.done { background: var(--raised); border-color: var(--accent); color: var(--accent); }
+.mini[aria-current=true] { box-shadow: 0 0 0 2px var(--ink); }
 
 /* Leituras */
 .big { font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
