@@ -1,6 +1,6 @@
 import { html, useEffect, useRef, useState } from '../vendor/htm-preact.js';
 import { api, cards, money, seq, useAction, useApi } from '../core.js';
-import { Failure, Grid25, Load } from '../ui.js';
+import { Copy, Failure, Grid25, Load } from '../ui.js';
 
 const warning = ({ contest, open_contest: open }) => {
   if (!open || contest === open) return null;
@@ -40,9 +40,11 @@ function Bets({ lot }) {
           ${played
             ? html`<button type="button" class="btn soft" disabled=${saving.busy} onClick=${() => mark(false)}>Desmarcar</button>`
             : html`<button type="button" class="btn" disabled=${saving.busy} onClick=${() => mark(true)}>${saving.busy ? 'Salvando…' : 'Já joguei'}</button>`}
+          <${Copy} key=${card} cards=${[lot.all_cards[card - 1]]} label="Copiar cartão" />
           ${lot.cards > 1 && html`<div class="turns"><button type="button" class="btn soft" disabled=${saving.busy} onClick=${() => move(-1)}>Anterior</button><button type="button" class="btn soft" disabled=${saving.busy} onClick=${() => move(1)}>Próximo</button></div>`}`}
     </section>
     ${lot.cards > 1 && html`<div class="minis" role="group" aria-label="Cartões do lote">${seq(1, lot.cards).map((n) => html`<button key=${n} type="button" class="mini ${done.includes(n) ? 'done' : ''}" aria-current=${String(n === card)} aria-label="Cartão ${n}${done.includes(n) ? ', apostado' : ''}" disabled=${saving.busy} onClick=${() => setCard(n)}>${done.includes(n) ? '✓' : ''}${n}</button>`)}</div>`}
+    ${lot.cards > 1 && html`<div><${Copy} cards=${lot.all_cards} label="Copiar lote" /></div>`}
     <p class="muted small">Marque as dezenas no app da Caixa e pague lá. O painel só anota o que você já jogou.</p>
   </div>`;
 }

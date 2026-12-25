@@ -48,5 +48,8 @@ O botão "Apostar" de um lote mostra um cartão por vez para marcar no app da Ca
 painel não registra nem paga a aposta. O "Já joguei" só grava o cartão e o preço do
 dia em `placed_bets`, tabela criada quando o serviço sobe.
 
+"Copiar cartão" e "Copiar lote", ali e no Histórico, copiam os cartões com um jogo por
+linha (`01 05 10 ...`). "Copiar lote" leva todos os cartões, também os já jogados.
+
 O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a Caixa
 mudar o preço, mude ali: o que já foi marcado guarda o valor antigo.
