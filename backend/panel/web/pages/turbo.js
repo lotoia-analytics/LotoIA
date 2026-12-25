@@ -32,13 +32,13 @@ function Next({ slots }) {
   const now = useNow(1000);
   const [next, ...later] = openSlots(slots, now);
   if (!next) return null;
-  const seconds = Math.max(0, Math.floor((new Date(next.closes_at) - now) / 1000));
+  const seconds = Math.max(0, Math.floor((new Date(next.at) - now) / 1000));
   const left = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
   return html`<section class="box row" style="gap: 24px 48px">
     <div class="stack" style="flex: 1 1 300px">
       <p class="muted">Tempo para apostar no próximo sorteio</p>
       <p class="countdown" role="timer">${(left[0] ? left : left.slice(1)).map(two).join(':')}</p>
-      <p><strong>${next.number ? `Sorteio ${next.number}, ` : 'Sorteio '}${when(new Date(next.at), now)}</strong>. Apostas até ${clock(new Date(next.closes_at))}.</p>
+      <p><strong>${next.number ? `Sorteio ${next.number}, ` : 'Sorteio '}${when(new Date(next.at), now)}</strong>. Aposte com folga: o site pode recusar nos últimos minutos.</p>
       <div class="chips"><a class="btn" href="#/turbo/gerar">Gerar jogos</a><${Outside} href=${BET} kind="btn soft">Apostar na Lotobanca<//></div>
     </div>
     <div class="stack" style="flex: 1 1 300px">

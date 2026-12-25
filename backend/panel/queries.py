@@ -434,11 +434,7 @@ def next_draw() -> dict[str, Any]:
 
 
 def slot_row(slot: Slot) -> dict[str, Any]:
-    return {
-        "at": slot.at.isoformat(),
-        "closes_at": slot.closes_at.isoformat(),
-        "number": slot.number,
-    }
+    return {"at": slot.at.isoformat(), "number": slot.number}
 
 
 def _totals() -> dict[str, Any]:

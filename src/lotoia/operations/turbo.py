@@ -40,7 +40,6 @@ PRIZE_HITS = DRAW_SIZE
 MAX_CARDS = 100
 MAX_DRAWS_PER_LOT = 24  # O limite da teimosinha no site.
 DRAW_EVERY = timedelta(hours=1)
-BETS_CLOSE_BEFORE = timedelta(minutes=10)
 
 
 class TurboError(ValueError):
@@ -60,10 +59,6 @@ class Slot:
 
     at: datetime
     number: int | None
-
-    @property
-    def closes_at(self) -> datetime:
-        return self.at - BETS_CLOSE_BEFORE
 
 
 @dataclass(frozen=True)
@@ -155,16 +150,15 @@ def _future(now: datetime, db_path: Path) -> list[Slot]:
 def next_slots(
     count: int, *, now: datetime | None = None, db_path: Path = DEFAULT_DATABASE_PATH
 ) -> list[Slot]:
-    """Próximos horários que ainda aceitam apostas.
+    """Próximos horários de sorteio, que ficam abertos no site até a hora do sorteio.
 
     Usa os que o site publicou e completa de hora em hora, que é o ritmo dele.
     """
     now = _utc(now or datetime.now(UTC))
     slots = _future(now, db_path)
     last = slots[-1].at if slots else now.replace(minute=0, second=0, microsecond=0)
-    # Um a mais, porque o primeiro pode já ter fechado.
-    slots += [Slot(last + DRAW_EVERY * step, None) for step in range(1, count + 2)]
-    return [slot for slot in slots if slot.closes_at > now][:count]
+    slots += [Slot(last + DRAW_EVERY * step, None) for step in range(1, count + 1)]
+    return slots[:count]
 
 
 # --- Lotes ---------------------------------------------------------------------
@@ -194,7 +188,7 @@ def create_lot(
     if first is not None:
         slots = [slot for slot in slots if slot.at >= _utc(first)]
         if not slots or slots[0].at != _utc(first):
-            raise TurboError("As apostas desse horário já fecharam. Escolha outro.")
+            raise TurboError("Esse horário já passou. Escolha outro.")
     if len(slots) < draws:
         raise TurboError("Escolha um horário mais próximo.")
 

@@ -24,8 +24,8 @@ export function useNow(every) {
   return now;
 }
 
-// O primeiro horário que ainda aceita apostas.
-export const openSlots = (slots, now) => slots.filter((slot) => new Date(slot.closes_at) > now);
+// Horários que ainda não passaram.
+export const openSlots = (slots, now) => slots.filter((slot) => new Date(slot.at) > now);
 
 // Só a loteria aberta mostra os detalhes; a outra é a porta para a tela dela.
 export function Lotteries({ active, caixa, turbo, reload }) {
@@ -35,7 +35,7 @@ export function Lotteries({ active, caixa, turbo, reload }) {
   const [next] = openSlots(turbo, now);
   // No celular só cabe uma por vez: começa pela que está aberta.
   const row = useRef(null);
-  useEffect(() => { const card = row.current.querySelector('.on'); row.current.scrollLeft = card.offsetLeft - row.current.offsetLeft; }, []);
+  useEffect(() => { const card = row.current.querySelector('.on'); const start = card.offsetLeft - row.current.offsetLeft; if (start + card.offsetWidth > row.current.clientWidth) row.current.scrollLeft = start; }, []);
   // Depois do sorteio da Caixa, procura o resultado a cada 5 minutos.
   useEffect(() => {
     if (!drawn) return undefined;
@@ -50,7 +50,7 @@ export function Lotteries({ active, caixa, turbo, reload }) {
     </a>
     <a class="lottery turbo ${active === 'turbo' ? 'on' : ''}" href="#/turbo" aria-current=${active === 'turbo' ? 'page' : 'false'}>
       <p style="font-weight: 700">LotoTurbo</p>
-      ${next && html`<p style="font-size: 20px; font-weight: 800">Faltam ${timeLeft(new Date(next.closes_at), now)}</p>
+      ${next && html`<p style="font-size: 20px; font-weight: 800">${new Date(next.at) - now < 60000 ? 'Menos de 1 min' : `Faltam ${timeLeft(new Date(next.at), now)}`}</p>
         <p class="small">Para apostar no sorteio das ${clock(new Date(next.at))}.</p>`}
     </a>
     ${COMING_SOON.map(([name, color]) => html`<div key=${name} class="lottery"><i style=${{ background: color }}></i><p style="font-weight: 600">${name}</p><p class="muted small">Em breve</p></div>`)}

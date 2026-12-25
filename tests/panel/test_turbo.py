@@ -19,11 +19,11 @@ NUMBERS = tuple(range(1, 16))
 HOUR = timedelta(hours=1)
 
 
-def test_next_slots_close_ten_minutes_before(db_path: Path) -> None:
+def test_next_slot_is_open_until_its_time(db_path: Path) -> None:
     def first(minute: int) -> datetime:
         return next_slots(3, now=NOON + timedelta(minutes=minute), db_path=db_path)[0].at
 
-    assert (first(0), first(49), first(50)) == (NOON + HOUR, NOON + HOUR, NOON + 2 * HOUR)
+    assert (first(0), first(59), first(60)) == (NOON + HOUR, NOON + HOUR, NOON + 2 * HOUR)
 
 
 def test_published_draws_come_before_the_estimate(db_path: Path) -> None:
@@ -92,7 +92,7 @@ def test_screen_orders_the_next_draw(client: TestClient) -> None:  # noqa: F811
     slot = client.get("/api/turbo").json()["slots"][1]
     made = client.post("/api/turbo/lots", json={"quantity": 2, "size": 17, "draws": 2, "first": slot["at"]})
     assert made.status_code == 200 and made.json()["first"] == slot["at"]
-    assert client.get("/api/home").json()["turbo"][0]["closes_at"] < slot["at"]
+    assert client.get("/api/home").json()["turbo"][0]["at"] < slot["at"]
     for path in ("pages/turbo.js", "pages/loterias.js"):
         assert client.get(f"/{path}").status_code == 200
 
