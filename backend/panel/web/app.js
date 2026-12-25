@@ -7,6 +7,7 @@ import { Consultas } from './pages/consultas.js';
 import { Gerar } from './pages/gerar.js';
 import { Historico } from './pages/historico.js';
 import { Inicio } from './pages/inicio.js';
+import { TurboGerar, TurboHistorico, TurboInicio, TurboResultados } from './pages/turbo.js';
 
 const PAGES = {
   inicio: ['Início', Inicio],
@@ -15,6 +16,13 @@ const PAGES = {
   consultas: ['Consultas', Consultas],
   cobertura: ['Cobertura', Cobertura],
   historico: ['Histórico', Historico],
+};
+// A LotoTurbo tem menu e telas próprios, em #/turbo/...
+const TURBO = {
+  inicio: ['Início', TurboInicio],
+  gerar: ['Gerar', TurboGerar],
+  historico: ['Histórico', TurboHistorico],
+  resultados: ['Resultados', TurboResultados],
 };
 const THEME = 'lotoia-tema';
 
@@ -38,21 +46,25 @@ function Login({ light, onSigned }) {
 }
 
 function Panel({ light, flip, onLeave }) {
-  const [name = 'inicio', ...rest] = useRoute();
-  const page = Object.hasOwn(PAGES, name) ? name : 'inicio';
-  const View = PAGES[page][1];
+  const route = useRoute();
+  const turbo = route[0] === 'turbo';
+  const [name = 'inicio', ...rest] = turbo ? route.slice(1) : route;
+  const pages = turbo ? TURBO : PAGES;
+  const page = Object.hasOwn(pages, name) ? name : 'inicio';
+  const View = pages[page][1];
   const leaving = useAction();
-  useEffect(() => { document.title = `${PAGES[page][0]} · LotoIA`; }, [page]);
+  useEffect(() => { document.title = `${pages[page][0]} · ${turbo ? 'LotoTurbo' : 'LotoIA'}`; }, [page, turbo]);
   return html`<div class="app">
     <header class="side"><div class="side-in">
       <${Logo} light=${light} />
-      <nav class="menu" aria-label="Menu">${Object.entries(PAGES).map(([key, [label]]) => html`<a key=${key} class="nav" href="#/${key}" aria-current=${key === page ? 'page' : 'false'}><${Icon} name=${key} /><span>${label}</span></a>`)}</nav>
+      ${turbo && html`<p class="where"><strong>LotoTurbo</strong><br /><a href="#/inicio">Voltar à Lotofácil</a></p>`}
+      <nav class="menu" aria-label="Menu">${Object.entries(pages).map(([key, [label]]) => html`<a key=${key} class="nav" href=${`#/${turbo ? 'turbo/' : ''}${key}`} aria-current=${key === page ? 'page' : 'false'}><${Icon} name=${key} /><span>${label}</span></a>`)}</nav>
       <div class="tools">
         <button type="button" class="nav" onClick=${flip}><${Icon} name="tema" /><span>${light ? 'Fundo escuro' : 'Fundo claro'}</span></button>
         <button type="button" class="nav" disabled=${leaving.busy} onClick=${() => leaving.run(async () => { await api('logout', {}); onLeave(); })}><${Icon} name="sair" /><span>Sair</span></button>
       </div>
     </div></header>
-    <main class="main"><${View} key=${page} route=${rest} /></main>
+    <main class="main"><${View} key=${`${turbo}-${page}`} route=${rest} /></main>
   </div>`;
 }
 

@@ -53,3 +53,17 @@ linha (`01 05 10 ...`). "Copiar lote" leva todos os cartões, também os já jog
 
 O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a Caixa
 mudar o preço, mude ali: o que já foi marcado guarda o valor antigo.
+
+## LotoTurbo
+
+A LotoTurbo (Lotofácil Turbo, da Lotobanca) tem tela, lotes e regras próprios, em
+`#/turbo`, nas tabelas `turbo_draws` e `turbo_lots`, criadas quando o serviço sobe. Nada
+dela entra nos lotes, na conferência ou nos prêmios da Caixa (ADR 055).
+
+- **Resultados:** a extensão do Chrome lê a lista que a página "ao vivo" da Lotobanca
+  recebe e manda para `POST /api/turbo/draws`, com o login do painel. Sem a página
+  aberta, nada chega; ao abrir, ela recupera até 100 sorteios.
+- **Horários:** um sorteio por hora, com apostas até 10 minutos antes. Mudou no site?
+  `DRAW_EVERY` e `BETS_CLOSE_BEFORE`, em `src/lotoia/operations/turbo.py`.
+- **Prêmios:** só 15 acertos, com 17 a 23 dezenas. A tabela é `PRIZE_PER_REAL`, no mesmo
+  arquivo, copiada do site em 25/12/2026.

@@ -11,13 +11,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 
 from lotoia_runtime import ensure_src_layout
 
 ensure_src_layout()
 
-from backend.panel import auth, queries  # noqa: E402
+from backend.panel import auth, queries, turbo_queries  # noqa: E402
 from lotoia.clients.deploy_info import build_deploy_info  # noqa: E402
 from lotoia.database.contest_repository import ContestRepository  # noqa: E402
 from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
@@ -34,6 +34,12 @@ from lotoia.operations.lot_creation import (  # noqa: E402
     resolve_target,
 )
 from lotoia.operations.placed_bets import ensure_placed_bets_table, mark_bet  # noqa: E402
+from lotoia.operations.turbo import (  # noqa: E402
+    Draw,
+    create_lot as create_turbo_lot,
+    ensure_turbo_tables,
+    save_draws,
+)
 from lotoia.statistics.lot_report import chance_prize_share  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -60,6 +66,23 @@ class Bet(BaseModel):
 
 class Card(BaseModel):
     numbers: list[int]
+
+
+class NewTurboLot(BaseModel):
+    quantity: int
+    size: int
+    draws: int = 1
+    first: AwareDatetime | None = None
+
+
+class TurboDrawRead(BaseModel):
+    number: int
+    scheduled_at: AwareDatetime
+    numbers: list[int]
+
+
+class TurboReading(BaseModel):
+    draws: list[TurboDrawRead] = Field(max_length=300)
 
 
 @api.get("/home")
@@ -169,10 +192,50 @@ def size_coverage(size: int, spread: bool = True) -> dict[str, Any]:
     return queries.size_coverage(size, spread)
 
 
+@api.get("/turbo")
+def turbo_home() -> dict[str, Any]:
+    return turbo_queries.home_view()
+
+
+@api.get("/turbo/draws")
+def turbo_draws(window: Annotated[int, Query(ge=1, le=300)] = 50) -> dict[str, Any]:
+    return turbo_queries.draws_view(window)
+
+
+@api.post("/turbo/draws")
+def turbo_reading(reading: TurboReading) -> dict[str, int]:
+    """Recebe da extensão do Chrome os sorteios que ela leu na Lotobanca."""
+    read = [Draw(row.number, row.scheduled_at, tuple(row.numbers)) for row in reading.draws]
+    return {"new": save_draws(read, queries.DB)}
+
+
+@api.get("/turbo/lots")
+def turbo_lots() -> list[dict[str, Any]]:
+    return turbo_queries.lots_view()
+
+
+@api.post("/turbo/lots")
+def new_turbo_lot(order: NewTurboLot) -> dict[str, Any]:
+    lot_id = create_turbo_lot(
+        quantity=order.quantity,
+        card_size=order.size,
+        draws=order.draws,
+        first=order.first,
+        db_path=queries.DB,
+    )
+    return turbo_queries.lot_view(lot_id)
+
+
+@api.get("/turbo/lots/{lot_id}")
+def turbo_lot(lot_id: int) -> dict[str, Any]:
+    return turbo_queries.lot_view(lot_id)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     enforce_cloud_runtime_policy(DEFAULT_DATABASE_PATH)
     ensure_placed_bets_table(DEFAULT_DATABASE_PATH)
+    ensure_turbo_tables(DEFAULT_DATABASE_PATH)
     yield
 
 

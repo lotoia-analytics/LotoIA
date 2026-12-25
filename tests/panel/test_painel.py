@@ -103,7 +103,7 @@ def test_home_keeps_the_contest_until_its_result(
     monkeypatch.setattr(queries, "datetime", SimpleNamespace(now=lambda _zone: moment))
 
     def shown() -> tuple[int, str, str]:
-        draw = queries._next_draw()
+        draw = queries.next_draw()
         return draw["contest"], draw["draw_at"][:16], draw["bets_close_at"][:16]
 
     assert shown() == (LATEST + 1, "2026-12-23T21:00", "2026-12-23T20:00")
