@@ -7,7 +7,7 @@ import { Consultas } from './pages/consultas.js';
 import { Gerar } from './pages/gerar.js';
 import { Historico } from './pages/historico.js';
 import { Inicio } from './pages/inicio.js';
-import { TurboGerar, TurboHistorico, TurboInicio, TurboResultados } from './pages/turbo.js';
+import { TurboConferir, TurboGerar, TurboHistorico, TurboInicio, TurboResultados } from './pages/turbo.js';
 
 const PAGES = {
   inicio: ['Início', Inicio],
@@ -21,6 +21,7 @@ const PAGES = {
 const TURBO = {
   inicio: ['Início', TurboInicio],
   gerar: ['Gerar', TurboGerar],
+  conferir: ['Conferir', TurboConferir],
   historico: ['Histórico', TurboHistorico],
   resultados: ['Resultados', TurboResultados],
 };
