@@ -63,6 +63,9 @@ dela entra nos lotes, na conferência ou nos prêmios da Caixa (ADR 055).
 - **Resultados:** a extensão do Chrome lê a lista que a página "ao vivo" da Lotobanca
   recebe e manda para `POST /api/turbo/draws`, com o login do painel. Sem a página
   aberta, nada chega; ao abrir, ela recupera até 100 sorteios.
+- **Geração:** o gerador é o da Lotofácil, com as faixas tiradas de todos os sorteios da
+  `turbo_draws` (ADR 056). Com menos de 100 resultados, ele recusa. O histórico completo,
+  do sorteio 1 ao 4083, foi gravado em 25/12/2026.
 - **Horários:** um sorteio por hora (`DRAW_EVERY`, em `src/lotoia/operations/turbo.py`).
   A contagem vai até a hora do sorteio, como a do site, que em 25/12/2026 ainda mostrava
   o sorteio aberto um minuto antes.

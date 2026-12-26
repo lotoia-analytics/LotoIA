@@ -3,6 +3,7 @@
 **Status:** Accepted (Kleyson, 2026-12-25: "Pode montar a Lotofacil Turbo na sua aba com suas regras separadas da Caixa"); publicação depende de aprovação
 **Data:** 2026-12-25
 **Tipo:** Nova loteria no painel
+**Alterada por:** ADR 056 (as faixas do item 3 passam a vir do histórico da Turbo)
 
 ## Contexto
 

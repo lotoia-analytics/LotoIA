@@ -1,7 +1,8 @@
 """Lotofácil Turbo, da Lotobanca: sorteios, lotes e conferência (ADR 055).
 
 Fica em tabelas próprias, para nunca se misturar com os concursos, os lotes e os
-prêmios da Caixa. Os sorteios chegam pela extensão do Chrome do dono.
+prêmios da Caixa. Os sorteios chegam pela extensão do Chrome do dono, e os cartões são
+gerados com os padrões deles (ADR 056).
 """
 
 from __future__ import annotations
@@ -9,13 +10,13 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from sqlalchemy import String, cast
 from sqlalchemy.schema import CreateTable
 
-from lotoia.data.loader import load_draws_from_database
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
     TurboDraw,
@@ -25,8 +26,10 @@ from lotoia.database.database import (
 )
 from lotoia.generation.spread_batch import generate_spread_batch
 from lotoia.governance.lei15_core_002_sovereign import is_generation_enabled
+from lotoia.models.draw import Draw as HistoryDraw
 from lotoia.statistics.official_pattern_memory import (
     DRAW_SIZE,
+    MIN_DRAWS,
     TOTAL_NUMBERS,
     learn_official_patterns,
 )
@@ -129,13 +132,17 @@ def _draw(row: TurboDraw) -> Draw:
 
 
 def load_results(
-    db_path: Path = DEFAULT_DATABASE_PATH, *, limit: int | None = None
+    db_path: Path = DEFAULT_DATABASE_PATH,
+    *,
+    limit: int | None = None,
+    since: datetime | None = None,
 ) -> list[Draw]:
     """Sorteios já realizados, do mais novo ao mais antigo."""
     with get_session(db_path) as session:
-        rows = session.query(TurboDraw).order_by(TurboDraw.number.desc())
-        found = [_draw(row) for row in rows if row.numbers]
-    return found[:limit]
+        rows = session.query(TurboDraw).filter(cast(TurboDraw.numbers, String) != "[]")
+        if since is not None:
+            rows = rows.filter(TurboDraw.scheduled_at >= _utc(since))
+        return [_draw(row) for row in rows.order_by(TurboDraw.number.desc()).limit(limit)]
 
 
 def _future(now: datetime, db_path: Path) -> list[Slot]:
@@ -192,12 +199,15 @@ def create_lot(
     if len(slots) < draws:
         raise TurboError("Escolha um horário mais próximo.")
 
-    # As faixas vêm dos concursos da Caixa: as da Turbo são as mesmas, por também ser
-    # um sorteio de 15 em 25. As repetidas são contadas sobre o último sorteio dela.
-    memory = learn_official_patterns(load_draws_from_database(db_path))
-    latest = load_results(db_path, limit=1)
-    if latest:
-        memory = replace(memory, last_numbers=latest[0].numbers)
+    history = load_results(db_path)
+    if len(history) < MIN_DRAWS:
+        raise TurboError(
+            f"Faltam resultados da LotoTurbo: há {len(history)} e são precisos {MIN_DRAWS}. "
+            "Abra a página ao vivo no Chrome com a extensão."
+        )
+    memory = learn_official_patterns(
+        [HistoryDraw(contest=draw.number, numbers=list(draw.numbers)) for draw in history]
+    )
     seed = time.time_ns() % 1_000_000_000 if seed is None else seed
     batch = generate_spread_batch(memory, count=quantity, card_size=card_size, seed=seed)
     with get_session(db_path) as session:
