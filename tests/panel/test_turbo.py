@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,11 +13,25 @@ from lotoia.operations import turbo
 from lotoia.operations.lot_cards import load_lot_cards
 from lotoia.operations.lot_checking import check_ready_lots
 from lotoia.operations.turbo import Draw, TurboError, next_slots, save_draws
+from lotoia.statistics.official_pattern_memory import to_matrix
 from tests.panel.test_painel import LOGIN, client  # noqa: F401
 
 NOON = datetime(2026, 12, 25, 12, tzinfo=UTC)
 NUMBERS = tuple(range(1, 16))
 HOUR = timedelta(hours=1)
+PAST = 120
+
+
+@pytest.fixture
+def history(db_path: Path) -> list[Draw]:
+    """Sorteios 1 a 120, o último ao meio-dia."""
+    rng = np.random.default_rng(5)
+    draws = [
+        Draw(n, NOON - (PAST - n) * HOUR, tuple(sorted(int(x) + 1 for x in rng.permutation(25)[:15])))
+        for n in range(1, PAST + 1)
+    ]
+    save_draws(draws, db_path)
+    return draws
 
 
 def test_next_slot_is_open_until_its_time(db_path: Path) -> None:
@@ -53,6 +68,36 @@ def test_orders_outside_the_rules_are_refused(db_path: Path, order: dict[str, ob
         turbo.create_lot(**{"quantity": 1, "card_size": 17, "now": NOON, "db_path": db_path, **order})
 
 
+def test_cards_follow_the_patterns_of_the_turbo(
+    db_path: Path, history: list[Draw], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    memories = []
+    generate = turbo.generate_spread_batch
+    monkeypatch.setattr(
+        turbo, "generate_spread_batch", lambda memory, **kw: memories.append(memory) or generate(memory, **kw)
+    )
+    save_draws([Draw(PAST + 1, NOON + HOUR)], db_path)  # Ainda sem resultado: fica de fora.
+    lot_id = turbo.create_lot(quantity=5, card_size=17, seed=1, now=NOON, db_path=db_path)
+    [memory] = memories
+    assert (memory.first_contest, memory.last_contest, memory.draws_count) == (1, PAST, PAST)
+    assert memory.last_numbers == history[-1].numbers
+    [lot] = turbo.load_lots(db_path, lot_id=lot_id)
+    assert memory.fits(to_matrix(lot.cards), 17).all()
+
+
+def test_without_enough_turbo_results_nothing_is_generated(db_path: Path) -> None:
+    # A Caixa tem histórico de sobra no banco, mas ele não serve para a Turbo.
+    save_draws([Draw(1, NOON, NUMBERS)], db_path)
+    with pytest.raises(TurboError, match="há 1 e são precisos 100"):
+        turbo.create_lot(quantity=1, card_size=17, now=NOON, db_path=db_path)
+
+
+def test_results_can_be_read_in_part(db_path: Path, history: list[Draw]) -> None:
+    assert turbo.load_results(db_path, limit=2) == [history[-1], history[-2]]
+    assert turbo.load_results(db_path, since=NOON - HOUR) == [history[-1], history[-2]]
+
+
+@pytest.mark.usefixtures("history")
 def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path: Path) -> None:  # noqa: F811
     lot_id = turbo.create_lot(quantity=3, card_size=18, draws=3, seed=1, now=NOON, db_path=db_path)
     client.post("/api/login", json=LOGIN)
@@ -65,8 +110,8 @@ def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path
     outside = next(n for n in range(1, 26) if n not in card)
     reading = {
         "draws": [
-            {"number": 1, "scheduled_at": "2026-12-25T13:00:00.000Z", "numbers": card[:15]},
-            {"number": 2, "scheduled_at": "2026-12-25T14:00:00.000Z", "numbers": [*card[:14], outside]},
+            {"number": 121, "scheduled_at": "2026-12-25T13:00:00.000Z", "numbers": card[:15]},
+            {"number": 122, "scheduled_at": "2026-12-25T14:00:00.000Z", "numbers": [*card[:14], outside]},
         ]
     }
     assert client.post("/api/turbo/draws", json=reading).json() == {"new": 2}
@@ -78,8 +123,8 @@ def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path
     assert lot["prize_per_real"] == 1100 * lot["prized"]
 
     home = client.get("/api/turbo").json()
-    assert home["latest"]["number"] == 2 and [row["id"] for row in home["waiting"]] == [lot_id]
-    assert client.get("/api/turbo/draws?window=20").json()["stored"] == 2
+    assert home["latest"]["number"] == 122 and [row["id"] for row in home["waiting"]] == [lot_id]
+    assert client.get("/api/turbo/draws?window=20").json()["stored"] == 122
     assert client.get("/api/turbo/lots/99").status_code == 404
 
     # Nada disso aparece do lado da Caixa.
@@ -87,6 +132,7 @@ def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path
     assert check_ready_lots(db_path) == []
 
 
+@pytest.mark.usefixtures("history")
 def test_screen_orders_the_next_draw(client: TestClient) -> None:  # noqa: F811
     client.post("/api/login", json=LOGIN)
     slot = client.get("/api/turbo").json()["slots"][1]

@@ -37,8 +37,11 @@ def _draw_row(draw: Draw) -> dict[str, Any]:
     }
 
 
-def _by_time() -> dict[datetime, Draw]:
-    return {draw.scheduled_at: draw for draw in load_results(queries.DB)}
+def _results_for(lots: list[Lot]) -> dict[datetime, Draw]:
+    if not lots:
+        return {}
+    since = min(lot.draw_times[0] for lot in lots)
+    return {draw.scheduled_at: draw for draw in load_results(queries.DB, since=since)}
 
 
 def _lot_row(lot: Lot, results: Mapping[datetime, Draw]) -> dict[str, Any]:
@@ -63,15 +66,16 @@ def _lot_row(lot: Lot, results: Mapping[datetime, Draw]) -> dict[str, Any]:
 
 
 def lots_view() -> list[dict[str, Any]]:
-    results = _by_time()
-    return [_lot_row(lot, results) for lot in load_lots(queries.DB)]
+    lots = load_lots(queries.DB)
+    results = _results_for(lots)
+    return [_lot_row(lot, results) for lot in lots]
 
 
 def lot_view(lot_id: int) -> dict[str, Any]:
     found = load_lots(queries.DB, lot_id=lot_id)
     if not found:
         raise queries.NotFound(f"O lote {lot_id} da LotoTurbo não existe.")
-    [lot], results = found, _by_time()
+    [lot], results = found, _results_for(found)
     return {
         **_lot_row(lot, results),
         "all_cards": [list(card) for card in lot.cards],
