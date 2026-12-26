@@ -27,6 +27,7 @@ from lotoia.statistics.contest_queries import ContestHistory
 from lotoia.statistics.official_pattern_memory import DRAW_SIZE, TOTAL_NUMBERS
 
 WAITING_SHOWN = 5
+CHECKED_SHOWN = 3
 
 
 def _draw_row(draw: Draw) -> dict[str, Any]:
@@ -48,7 +49,8 @@ def _lot_row(lot: Lot, results: Mapping[datetime, Draw]) -> dict[str, Any]:
     checked = check_lot(lot, results)
     hits = [value for _, _, values in checked for value in values]
     prized = sum(value >= PRIZE_HITS for value in hits)
-    done = sum(draw is not None for _, draw, _ in checked)
+    drawn = [(draw, values) for _, draw, values in checked if draw]
+    pending = [at for at, draw, _ in checked if draw is None]
     return {
         "id": lot.lot_id,
         "date": lot.created_at.isoformat(),
@@ -57,7 +59,10 @@ def _lot_row(lot: Lot, results: Mapping[datetime, Draw]) -> dict[str, Any]:
         "first": lot.draw_times[0].isoformat(),
         "last": lot.draw_times[-1].isoformat(),
         "draws": len(checked),
-        "done": done,
+        "done": len(drawn),
+        # O próximo sorteio sem resultado e o último já conferido.
+        "pending": pending[0].isoformat() if pending else None,
+        "last_check": {**_draw_row(drawn[-1][0]), "best": max(drawn[-1][1])} if drawn else None,
         "best": max(hits, default=None),
         "prized": prized,
         # Por R$ 1 em cada cartão: o painel não sabe quanto foi apostado.
@@ -107,7 +112,12 @@ def home_view() -> dict[str, Any]:
         ],
         "latest": _draw_row(latest) if latest else None,
         "missing": _missing(latest, datetime.now(UTC)),
-        "waiting": [lot for lot in lots if lot["done"] < lot["draws"]][:WAITING_SHOWN],
+        "waiting": [lot for lot in lots if lot["pending"]][:WAITING_SHOWN],
+        "checked": sorted(
+            (lot for lot in lots if lot["last_check"]),
+            key=lambda lot: lot["last_check"]["at"],
+            reverse=True,
+        )[:CHECKED_SHOWN],
         "totals": {
             "lots": len(lots),
             "checked": sum(lot["cards"] * lot["done"] for lot in lots),
