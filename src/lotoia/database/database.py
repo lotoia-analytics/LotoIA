@@ -838,6 +838,35 @@ class PlacedBet(Base):
     )
 
 
+class TurboDraw(Base):
+    """Sorteio da Lotofácil Turbo, da Lotobanca. Não é um concurso da Caixa."""
+
+    __tablename__ = "turbo_draws"
+
+    number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Vazio enquanto o sorteio não acontece.
+    numbers: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
+
+
+class TurboLot(Base):
+    """Lote gerado para a Lotofácil Turbo, fora dos lotes da Caixa."""
+
+    __tablename__ = "turbo_lots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    card_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    cards: Mapped[list[list[int]]] = mapped_column(JSON, nullable=False)
+    # Horários dos sorteios que o lote disputa, em ISO e UTC.
+    draw_times: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    seed: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class OperationalStructuralMemory(Base):
     __tablename__ = "operational_structural_memory"
 

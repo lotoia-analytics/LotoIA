@@ -28,6 +28,7 @@ from lotoia.operations.generation_performance import load_generation_performance
 from lotoia.operations.lot_cards import LotCards, LotCheck, load_latest_checks, load_lot_cards
 from lotoia.operations.lot_checking import checkable_lot_ids
 from lotoia.operations.placed_bets import bet_cost, load_placed_bets
+from lotoia.operations.turbo import Slot, next_slots
 from lotoia.statistics.contest_queries import (
     QUERY_LABELS,
     ContestHistory,
@@ -43,6 +44,7 @@ from lotoia.statistics.official_pattern_memory import (
 from lotoia.statistics.prize_value import card_prize, total_prize
 
 DB = DEFAULT_DATABASE_PATH
+TURBO_SLOTS = 8
 PRIZED, NO_PRIZE, WAITING, OUTSIDE = "premiado", "sem_premio", "a_conferir", "fora"
 
 
@@ -419,7 +421,7 @@ def _latest_result(lots: Sequence[LotCards], checks: Mapping[int, LotCheck]) -> 
     }
 
 
-def _next_draw() -> dict[str, Any]:
+def next_draw() -> dict[str, Any]:
     """O concurso fica na tela até o resultado sair, mesmo com as apostas encerradas."""
     now = datetime.now(UTC)
     contest, closed_draw = next_contest(DB, now)
@@ -429,6 +431,10 @@ def _next_draw() -> dict[str, Any]:
         "draw_at": draw.astimezone(SAO_PAULO).isoformat(),
         "bets_close_at": bets_close(draw).astimezone(SAO_PAULO).isoformat(),
     }
+
+
+def slot_row(slot: Slot) -> dict[str, Any]:
+    return {"at": slot.at.isoformat(), "number": slot.number}
 
 
 def _totals() -> dict[str, Any]:
@@ -447,7 +453,8 @@ def home_view() -> dict[str, Any]:
     lots, checks, waiting = load_lot_cards(DB), load_latest_checks(DB), checkable_lot_ids(DB)
     latest, bets = _history_version()[1], load_placed_bets(DB)
     return {
-        "next": _next_draw(),
+        "next": next_draw(),
+        "turbo": [slot_row(slot) for slot in next_slots(TURBO_SLOTS, db_path=DB)],
         "result": _latest_result(lots, checks),
         "latest_contest": contest_view(),
         "cycle": _cycle(history()),

@@ -9,6 +9,7 @@ const PATHS = {
   consultas: 'M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
   cobertura: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   historico: 'M4 12a8 8 0 1 0 3-6M4 4v4h4M12 8v4l3 2',
+  resultados: 'M4 6h16M4 12h16M4 18h10',
   tema: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5',
   sair: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
 };
