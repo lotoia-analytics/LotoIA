@@ -1,5 +1,5 @@
 import { html, render, useEffect, useState } from './vendor/htm-preact.js';
-import { api, go, useAction, useRoute, whenSignedOut } from './core.js';
+import { api, go, isStale, useAction, useRoute, whenSignedOut, whenStale } from './core.js';
 import { Failure, Icon } from './ui.js';
 import { Cobertura } from './pages/cobertura.js';
 import { Conferir } from './pages/conferir.js';
@@ -39,7 +39,11 @@ function Login({ light, onSigned }) {
   const submit = (event) => {
     event.preventDefault();
     const form = new FormData(event.target);
-    signing.run(async () => onSigned(await api('login', { email: form.get('email'), password: form.get('password') })));
+    signing.run(async () => {
+      const user = await api('login', { email: form.get('email'), password: form.get('password') });
+      if (isStale()) location.reload();
+      else onSigned(user);
+    });
   };
   return html`<main class="login"><form class="box stack" onSubmit=${submit}>
     <${Logo} light=${light} />
@@ -49,6 +53,18 @@ function Login({ light, onSigned }) {
     <${Failure}>${signing.error}<//>
     <button class="btn" disabled=${signing.busy}>${signing.busy ? 'Entrando…' : 'Entrar'}</button>
   </form></main>`;
+}
+
+// Trocar de tela já atualiza; o aviso serve a quem está no meio de algo.
+function Update() {
+  const [stale, setStale] = useState(isStale);
+  useEffect(() => {
+    whenStale(() => setStale(true));
+    const back = () => { if (document.visibilityState === 'visible') api('me').catch(() => {}); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+  return stale && html`<div class="note head" role="status" style="margin-bottom: 20px"><span>O painel foi atualizado.</span><button type="button" class="btn" onClick=${() => location.reload()}>Atualizar agora</button></div>`;
 }
 
 function Panel({ light, flip, onLeave }) {
@@ -70,7 +86,7 @@ function Panel({ light, flip, onLeave }) {
         <button type="button" class="nav" disabled=${leaving.busy} onClick=${() => leaving.run(async () => { await api('logout', {}); onLeave(); })}><${Icon} name="sair" /><span>Sair</span></button>
       </div>
     </div></header>
-    <main class="main"><${View} key=${`${turbo}-${page}`} route=${rest} /></main>
+    <main class="main"><${Update} /><${View} key=${`${turbo}-${page}`} route=${rest} /></main>
   </div>`;
 }
 
