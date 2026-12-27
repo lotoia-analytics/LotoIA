@@ -66,6 +66,8 @@ dela entra nos lotes, na conferência ou nos prêmios da Caixa (ADR 055).
 - **Geração:** o gerador é o da Lotofácil, com as faixas tiradas de todos os sorteios da
   `turbo_draws` (ADR 056). Com menos de 100 resultados, ele recusa. O histórico completo,
   do sorteio 1 ao 4083, foi gravado em 25/12/2026.
+- **Consultas e Cobertura:** as mesmas telas da Lotofácil, em `/api/turbo/...`, lendo só a
+  `turbo_draws` e a `turbo_lots`. Em Analisar cartão só 15 acertos conta.
 - **Conferência:** calculada na leitura, sem botão obrigatório. A tela Conferir mostra o que
   espera resultado e o que já foi conferido; "Conferir agora" só relê o banco.
 - **Horários:** um sorteio por hora (`DRAW_EVERY`, em `src/lotoia/operations/turbo.py`).

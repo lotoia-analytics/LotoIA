@@ -22,27 +22,28 @@ const Report = ({ report }) => {
     </div>`;
 };
 
-const OneLot = ({ lots, picked }) => {
+// `base` é '' na Lotofácil e 'turbo/' na LotoTurbo, no endereço da tela e no da API.
+const OneLot = ({ base, lots, picked }) => {
   const lot = lots.find((row) => String(row.id) === picked) ?? lots[0];
-  const report = useApi(`coverage/lot/${lot.id}`);
-  return html`<div style="max-width: 440px"><${Select} id="covlot" label="Lote" options=${lots.map((row) => [row.id, lotText(row)])} value=${lot.id} onPick=${(id) => go('cobertura', id)} /></div>
+  const report = useApi(`${base}coverage/lot/${lot.id}`);
+  return html`<div style="max-width: 440px"><${Select} id="covlot" label="Lote" options=${lots.map((row) => [row.id, lotText(row)])} value=${lot.id} onPick=${(id) => go(`${base}cobertura`, id)} /></div>
     <${Load} from=${report}>${(data) => html`<${Report} report=${data} />`}<//>`;
 };
 
-function BySize({ lots }) {
+function BySize({ base, lots }) {
   const groups = [...new Map(lots.map((lot) => [`${lot.size}?spread=${lot.spread}`, lot])).entries()].sort(([, a], [, b]) => b.spread - a.spread || a.size - b.size);
   const [picked, setPicked] = useState(groups[0][0]);
-  const report = useApi(`coverage/size/${picked}`);
+  const report = useApi(`${base}coverage/size/${picked}`);
   return html`<div class="stack tight"><p class="muted">Tamanho do cartão</p><${Chips} label="Tamanho do cartão" options=${groups.map(([key, lot]) => [key, `${plural(lot.size, 'dezena', 'dezenas')}${lot.spread ? '' : ', gerador anterior'}`])} value=${picked} onPick=${setPicked} /></div>
     <${Load} from=${report}>${(data) => html`<${Report} report=${data} />`}<//>`;
 }
 
-export function Cobertura({ route }) {
-  const lots = useApi('lots');
+export function Cobertura({ route, base = '' }) {
+  const lots = useApi(`${base}lots`);
   const bySize = route[0] === 'tamanho';
   return html`<div class="page">
-    <h1>Cobertura</h1>
-    <${Tabs} label="O que olhar" options=${[['cobertura', 'Um lote'], ['cobertura/tamanho', 'Todos, por tamanho']]} value=${bySize ? 'cobertura/tamanho' : 'cobertura'} />
-    <${Load} from=${lots}>${(all) => !all.length ? html`<p class="muted">Gere um lote para ver a cobertura.</p>` : bySize ? html`<${BySize} lots=${all} />` : html`<${OneLot} lots=${all} picked=${route[0]} />`}<//>
+    <h1>Cobertura${base ? ' da LotoTurbo' : ''}</h1>
+    <${Tabs} label="O que olhar" options=${[[`${base}cobertura`, 'Um lote'], [`${base}cobertura/tamanho`, 'Todos, por tamanho']]} value=${`${base}cobertura${bySize ? '/tamanho' : ''}`} />
+    <${Load} from=${lots}>${(all) => !all.length ? html`<p class="muted">Gere um lote para ver a cobertura.</p>` : bySize ? html`<${BySize} base=${base} lots=${all} />` : html`<${OneLot} base=${base} lots=${all} picked=${route[0]} />`}<//>
   </div>`;
 }

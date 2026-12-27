@@ -46,12 +46,12 @@ class LotReport:
     repeated_cards: int
 
 
-def chance_prize_share(card_size: int) -> float:
-    """Chance de um cartão qualquer deste tamanho fazer 11 ou mais acertos."""
+def chance_prize_share(card_size: int, least: int = PRIZE_HITS) -> float:
+    """Chance de um cartão qualquer deste tamanho fazer `least` ou mais acertos."""
     others = TOTAL_NUMBERS - card_size
     return sum(
         comb(card_size, hits) * comb(others, DRAW_SIZE - hits)
-        for hits in range(PRIZE_HITS, DRAW_SIZE + 1)
+        for hits in range(least, DRAW_SIZE + 1)
     ) / comb(TOTAL_NUMBERS, DRAW_SIZE)
 
 

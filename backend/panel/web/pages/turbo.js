@@ -1,7 +1,9 @@
 // LotoTurbo (Lotofácil Turbo, da Lotobanca): telas próprias, sem nada da Caixa.
 import { html, useEffect, useState } from '../vendor/htm-preact.js';
-import { api, cards, day, go, money, pct, plural, seq, two, useAction, useApi } from '../core.js';
+import { api, cards, day, go, lotText, money, oneIn, pct, plural, seq, two, useAction, useApi } from '../core.js';
 import { Bar, Big, Chips, Copy, Failure, Grid25, Load, Numbers, Select } from '../ui.js';
+import { Cobertura } from './cobertura.js';
+import { Consultas, TURBO } from './consultas.js';
 import { clock, Lotteries, openSlots, useNow, when } from './loterias.js';
 
 const LIVE = 'https://turbo.lotobanca.com/lototurbo/ao-vivo';
@@ -10,7 +12,6 @@ const REFRESH = 20000; // O resultado sai em menos de 1 minuto.
 const WINDOWS = [20, 50, 100, 300].map((n) => [n, String(n)]);
 
 const drawName = ({ number, at }) => `${number ? `Sorteio ${number}, ` : ''}${day(at)} às ${clock(new Date(at))}`;
-const lotName = (lot) => `Lote ${lot.id}: ${cards(lot.cards)} de ${lot.size} dezenas`;
 const lotDraws = (lot) => (lot.draws === 1 ? `Sorteio de ${day(lot.first)}, ${clock(new Date(lot.first))}` : `${lot.draws} sorteios, de ${day(lot.first)}, ${clock(new Date(lot.first))}, a ${day(lot.last)}, ${clock(new Date(lot.last))}`);
 const perReal = (lot) => `${money(lot.prize_per_real)} para cada R$ 1 por cartão`;
 const situation = (lot) => {
@@ -65,7 +66,7 @@ const LotButton = ({ lot, on }) => html`<button type="button" class="pick ${on ?
 
 const lastCheck = ({ last_check: draw }) => `${drawName(draw)}: ${draw.best === 15 ? '15 acertos' : `o melhor fez ${draw.best} acertos`}`;
 const CheckedLot = ({ lot }) => html`<div class="head" style="padding: 12px 0; border-top: 1px solid var(--line)">
-  <div style="flex: 1 1 220px"><p style="font-weight: 700">${lotName(lot)}</p><p class="muted">${lastCheck(lot)}</p></div>
+  <div style="flex: 1 1 220px"><p style="font-weight: 700">${lotText(lot)}</p><p class="muted">${lastCheck(lot)}</p></div>
   <strong class=${situation(lot)[1]}>${situation(lot)[0]}</strong>
   <a class="chip" href="#/turbo/historico/${lot.id}">Ver cartões</a>
 </div>`;
@@ -73,10 +74,9 @@ const CheckedLot = ({ lot }) => html`<div class="head" style="padding: 12px 0; b
 const Prizes = ({ sizes }) => html`<section class="box stack" style="flex: 1.4 1 380px">
   <h2>Só paga com 15 acertos</h2>
   <div class="scroll"><table><thead><tr><th scope="col">Cartão</th><th scope="col">Paga por R$ 1</th><th scope="col">Chance</th></tr></thead>
-    <tbody>${sizes.map((row) => html`<tr key=${row.size}><th scope="row" style="font-weight: 600">${row.size} dezenas</th><td>${money(row.prize)}</td><td>${chance(row)}</td></tr>`)}</tbody></table></div>
+    <tbody>${sizes.map((row) => html`<tr key=${row.size}><th scope="row" style="font-weight: 600">${row.size} dezenas</th><td>${money(row.prize)}</td><td>${oneIn(row.one_in)}</td></tr>`)}</tbody></table></div>
   <p class="muted small">Tabela da Lotobanca lida em 25/12/2026. Confira no site antes de apostar.</p>
 </section>`;
-const chance = ({ one_in: n }) => `1 em ${n < 100 ? n.toFixed(1).replace('.', ',') : Math.round(n).toLocaleString('pt-BR')}`;
 
 export function TurboInicio() {
   const home = useLive('turbo');
@@ -124,14 +124,14 @@ function Form({ options, onCreated }) {
     <${Chips} label="Dezenas por cartão" options=${options.sizes.map((row) => [row.size, String(row.size)])} value=${size} onPick=${setSize} />
     <${Select} id="first" label="A partir do sorteio" options=${slots.map((slot, i) => [slot.at, `${when(new Date(slot.at), now)}${i ? '' : ' (o próximo)'}`])} value=${start?.at} onPick=${setFirst} />
     <${Select} id="draws" label="Em quantos sorteios seguidos" options=${seq(1, options.max_draws).map((n) => [n, String(n)])} value=${draws} onPick=${setDraws} />
-    <p class="muted">Só 15 acertos paga: chance de <strong style="color: var(--ink)">${chance(picked)}</strong> por cartão, ${money(picked.prize)} por R$ 1.</p>
+    <p class="muted">Só 15 acertos paga: chance de <strong style="color: var(--ink)">${oneIn(picked.one_in)}</strong> por cartão, ${money(picked.prize)} por R$ 1.</p>
     <${Failure}>${making.error}<//>
     <button type="button" class="btn" disabled=${making.busy || !start} onClick=${create}>${making.busy ? 'Gerando…' : `Gerar ${cards(quantity)}`}</button>
   </section>`;
 }
 
 const Created = ({ lot }) => html`<section class="box stack" style="flex: 2.2 1 420px" aria-live="polite">
-  ${lot ? html`<h2>${lotName(lot)}</h2><p class="muted">${lotDraws(lot)}. A conferência é automática.</p>
+  ${lot ? html`<h2>${lotText(lot)}</h2><p class="muted">${lotDraws(lot)}. A conferência é automática.</p>
     <div class="chips"><${Copy} key=${lot.id} kind="btn" cards=${lot.all_cards} label="Copiar lote" /><${Outside} href=${BET} kind="btn soft">Apostar na Lotobanca<//></div>
     <p class="muted small">Lá, abra a aba Importar e cole. Confira as dezenas e o sorteio antes de pagar.</p>
     <div class="stack" style="gap: 10px">${lot.all_cards.map((card, i) => html`<div key=${i} class="card-line"><strong style="width: 32px">${i + 1}</strong><${Numbers} numbers=${card} /></div>`)}</div>`
@@ -159,16 +159,16 @@ function Check({ lot }) {
 const Detail = ({ id }) => {
   const view = useLive(`turbo/lots/${id}`);
   return html`<section class="box" style="flex: 1.8 1 420px"><${Load} from=${view}>${(lot) => html`
-    <div class="stack tight"><h2>${lotName(lot)}</h2><p class="muted">Gerado em ${day(lot.date)}. ${lotDraws(lot)}.</p>
+    <div class="stack tight"><h2>${lotText(lot)}</h2><p class="muted">Gerado em ${day(lot.date)}. ${lotDraws(lot)}.</p>
       ${lot.done > 0 && html`<p class=${situation(lot)[1]} style="font-weight: 700">${lot.prized ? `${plural(lot.prized, 'prêmio', 'prêmios')}: ${perReal(lot)}` : `Nenhum prêmio. O melhor fez ${lot.best} acertos.`}</p>`}</div>
-    <div><${Copy} key=${lot.id} kind="chip" cards=${lot.all_cards} label="Copiar lote" /></div>
+    <div class="chips"><${Copy} key=${lot.id} kind="chip" cards=${lot.all_cards} label="Copiar lote" /><a class="chip" href="#/turbo/cobertura/${lot.id}">Ver cobertura</a></div>
     <${Check} key=${`check-${lot.id}`} lot=${lot} />`}<//></section>`;
 };
 
 const WaitingLot = ({ lot, now }) => {
   const at = new Date(lot.pending);
   return html`<div class="head" style="padding: 12px 0; border-top: 1px solid var(--line)">
-    <div style="flex: 1 1 220px"><p style="font-weight: 700">${lotName(lot)}</p><p class="muted">${at > now ? `Espera o sorteio de ${when(at, now)}` : `O sorteio de ${when(at, now)} já passou. Falta chegar o resultado`}.</p></div>
+    <div style="flex: 1 1 220px"><p style="font-weight: 700">${lotText(lot)}</p><p class="muted">${at > now ? `Espera o sorteio de ${when(at, now)}` : `O sorteio de ${when(at, now)} já passou. Falta chegar o resultado`}.</p></div>
     <a class="chip" href="#/turbo/historico/${lot.id}">Ver cartões</a>
   </div>`;
 };
@@ -205,6 +205,9 @@ export function TurboConferir() {
     }}<//>
   </div>`;
 }
+
+export const TurboConsultas = ({ route }) => html`<${Consultas} route=${route} lottery=${TURBO} />`;
+export const TurboCobertura = ({ route }) => html`<${Cobertura} route=${route} base="turbo/" />`;
 
 export function TurboHistorico({ route }) {
   const lots = useLive('turbo/lots');

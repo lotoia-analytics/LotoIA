@@ -5,6 +5,8 @@ export const two = (n) => String(n).padStart(2, '0');
 export const dec = (value, places = 1) => value.toFixed(places).replace('.', ',');
 export const pct = (share, places = 1) => `${dec(100 * share, places)}%`;
 export const money = (value) => (value === null || value === undefined ? 'a divulgar' : value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+// Chance pequena, no formato "1 em 4.006".
+export const oneIn = (n) => `1 em ${n < 100 ? dec(n) : Math.round(n).toLocaleString('pt-BR')}`;
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const cards = (n) => plural(n, 'cartão', 'cartões');
 export const lotText = (lot) => `Lote ${lot.id}: ${cards(lot.cards)} de ${lot.size} dezenas`;
