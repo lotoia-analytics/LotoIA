@@ -1,15 +1,16 @@
 // Lotofácil Turbo (da Lotobanca): telas próprias, sem nada da Caixa.
 import { html, useEffect, useState } from '../vendor/htm-preact.js';
-import { api, cards, day, go, lotText, money, oneIn, pct, plural, seq, two, useAction, useApi } from '../core.js';
-import { Bar, Big, Chips, Copy, Failure, Grid25, Load, Numbers, Select } from '../ui.js';
+import { api, cards, day, go, lotText, money, oneIn, plural, seq, two, useAction, useApi } from '../core.js';
+import { Big, Chips, Copy, Failure, Grid25, Load, Numbers, Select } from '../ui.js';
 import { Cobertura } from './cobertura.js';
 import { Consultas, TURBO } from './consultas.js';
 import { clock, Lotteries, openSlots, useNow, when } from './loterias.js';
+import { DrawResults } from './resultados.js';
 
 const LIVE = 'https://turbo.lotobanca.com/lototurbo/ao-vivo';
 const BET = 'https://turbo.lotobanca.com/loto-turbo/bilhetes/novo';
 const REFRESH = 20000; // O resultado sai em menos de 1 minuto.
-const WINDOWS = [20, 50, 100, 300].map((n) => [n, String(n)]);
+const DRAW_COLUMNS = [['Sorteio', (draw) => draw.number], ['Dia', (draw) => day(draw.at)], ['Hora', (draw) => clock(new Date(draw.at))]];
 
 const drawName = ({ number, at }) => `${number ? `Sorteio ${number}, ` : ''}${day(at)} às ${clock(new Date(at))}`;
 const lotDraws = (lot) => (lot.draws === 1 ? `Sorteio de ${day(lot.first)}, ${clock(new Date(lot.first))}` : `${lot.draws} sorteios, de ${day(lot.first)}, ${clock(new Date(lot.first))}, a ${day(lot.last)}, ${clock(new Date(lot.last))}`);
@@ -243,14 +244,5 @@ export function TurboResultados() {
   const view = useLive(`turbo/draws?window=${window}`);
   return html`<div class="page"><h1>Resultados da Lotofácil Turbo</h1><${Load} from=${view}>${(data) => (data.stored === 0
     ? html`<p class="note">Nenhum resultado ainda. Abra a Lotofácil Turbo ao vivo no Chrome com a extensão. <a href=${LIVE} target="_blank" rel="noopener noreferrer">Abrir</a></p>`
-    : html`<div class="stack tight"><p class="muted">Quantos sorteios olhar</p><${Chips} label="Quantos sorteios olhar" options=${WINDOWS} value=${window} onPick=${setWindow} /></div>
-      <section class="box stack"><h2>Dezenas nos últimos ${data.draws.length} sorteios</h2>
-        <div class="tiles">${data.numbers.map((row) => html`<div key=${row.number} class="tile">
-          <p style="display: flex; justify-content: space-between; align-items: baseline"><strong>${two(row.number)}</strong><span style="font-weight: 700">${pct(row.share, 0)}</span></p>
-          <${Bar} thin share=${row.share} /><p class="muted small">saiu ${plural(row.count, 'vez', 'vezes')}, atraso ${row.delay}</p></div>`)}</div>
-        <p class="muted small">Sair muito ou atrasar não muda a chance no próximo sorteio.</p></section>
-      <section class="box stack"><h2>Sorteios</h2><div class="scroll"><table style="min-width: 620px">
-        <thead><tr><th scope="col">Sorteio</th><th scope="col">Dia</th><th scope="col">Hora</th><th scope="col">Dezenas</th></tr></thead>
-        <tbody>${data.draws.map((draw) => html`<tr key=${draw.number}><th scope="row">${draw.number}</th><td>${day(draw.at)}</td><td>${clock(new Date(draw.at))}</td><td>${draw.numbers.map(two).join(' ')}</td></tr>`)}</tbody>
-      </table></div></section>`)}<//></div>`;
+    : html`<${DrawResults} noun="sorteio" window=${window} onPick=${setWindow} numbers=${data.numbers} draws=${data.draws} columns=${DRAW_COLUMNS} />`)}<//></div>`;
 }

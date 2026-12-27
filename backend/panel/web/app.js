@@ -9,6 +9,7 @@ import { Gastos, TurboGastos } from './pages/gastos.js';
 import { Gerar } from './pages/gerar.js';
 import { Historico } from './pages/historico.js';
 import { Inicio } from './pages/inicio.js';
+import { Resultados } from './pages/resultados.js';
 import { TurboCobertura, TurboConferir, TurboConsultas, TurboGerar, TurboHistorico, TurboInicio, TurboResultados } from './pages/turbo.js';
 
 const PAGES = {
@@ -18,6 +19,7 @@ const PAGES = {
   consultas: ['Consultas', Consultas],
   cobertura: ['Cobertura', Cobertura],
   historico: ['Histórico', Historico],
+  resultados: ['Resultados', Resultados],
   boloes: ['Bolões', Boloes],
   gastos: ['Gastos', Gastos],
 };
