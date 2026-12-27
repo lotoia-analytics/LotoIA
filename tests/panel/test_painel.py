@@ -46,7 +46,7 @@ def test_every_api_route_needs_login(client: TestClient) -> None:
     for route in routes:
         if route.path == "/api/login":
             continue
-        path = route.path.format(lot_id=1, contest=1, size=15) if "{" in route.path else route.path
+        path = route.path.format(lot_id=1, contest=1, size=15, pool_id=1, member_id=1) if "{" in route.path else route.path
         for method in route.methods:
             assert client.request(method, path, json={}).status_code == 401, path
 

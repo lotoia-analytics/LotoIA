@@ -90,3 +90,12 @@ def mark_bet(
             session.commit()
         except IntegrityError:
             session.rollback()  # Dois toques ao mesmo tempo: o outro já marcou.
+
+
+def mark_whole_lot(lot_id: int, *, db_path: Path = DEFAULT_DATABASE_PATH) -> None:
+    """Marca os cartões do lote que ainda não estavam marcados."""
+    found = load_lot_cards(db_path, lot_ids=[lot_id])
+    done = load_placed_bets(db_path, lot_ids=[lot_id]).get(lot_id, {})
+    for card in range(1, len(found[0].cards) + 1 if found else 1):
+        if card not in done:
+            mark_bet(lot_id, card, placed=True, db_path=db_path)

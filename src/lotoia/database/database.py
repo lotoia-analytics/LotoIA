@@ -838,6 +838,47 @@ class PlacedBet(Base):
     )
 
 
+class Pool(Base):
+    """Bolão entre conhecidos do dono, com os cartões de um lote da Caixa."""
+
+    __tablename__ = "pools"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    generation_event_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    quotas: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Sem este tanto de cotas com dono, as apostas não são enviadas.
+    min_quotas: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    # Quando o dono mandou enviar as apostas. Daí em diante as cotas não mudam.
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Os cartões registrados e o custo deles naquele momento: é o que o grupo recebeu.
+    cards: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class PoolMember(Base):
+    """Participante de um bolão, com o que já recebeu no WhatsApp."""
+
+    __tablename__ = "pool_members"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pool_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    quotas: Mapped[int] = mapped_column(Integer, nullable=False)
+    paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    bets_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bets_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    result_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    result_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    __table_args__ = (UniqueConstraint("pool_id", "phone", name="uq_pool_members_phone"),)
+
+
 class TurboDraw(Base):
     """Sorteio da Lotofácil Turbo, da Lotobanca. Não é um concurso da Caixa."""
 
