@@ -867,6 +867,21 @@ class TurboLot(Base):
     seed: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class TurboBet(Base):
+    """Lote da Lotofácil Turbo que o dono apostou na Lotobanca, marcado à mão."""
+
+    __tablename__ = "turbo_bets"
+
+    lot_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    # Reais em cada cartão, por sorteio.
+    stake: Mapped[float] = mapped_column(Float, nullable=False)
+    placed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+
+
 class OperationalStructuralMemory(Base):
     __tablename__ = "operational_structural_memory"
 

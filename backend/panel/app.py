@@ -17,7 +17,7 @@ from lotoia_runtime import ensure_src_layout
 
 ensure_src_layout()
 
-from backend.panel import auth, queries, turbo_queries  # noqa: E402
+from backend.panel import auth, money_queries, queries, turbo_queries  # noqa: E402
 from lotoia.clients.deploy_info import build_deploy_info  # noqa: E402
 from lotoia.database.contest_repository import ContestRepository  # noqa: E402
 from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
@@ -38,6 +38,7 @@ from lotoia.operations.turbo import (  # noqa: E402
     Draw,
     create_lot as create_turbo_lot,
     ensure_turbo_tables,
+    mark_turbo_bet,
     save_draws,
 )
 from lotoia.statistics.lot_report import chance_prize_share  # noqa: E402
@@ -73,6 +74,10 @@ class NewTurboLot(BaseModel):
     size: int
     draws: int = 1
     first: AwareDatetime | None = None
+
+
+class TurboStake(BaseModel):
+    stake: int | None
 
 
 class TurboDrawRead(BaseModel):
@@ -131,6 +136,11 @@ def bet(lot_id: int, order: Bet) -> dict[str, Any]:
     """Anota que o cartão foi apostado no app da Caixa; não faz a aposta."""
     mark_bet(lot_id, order.card, placed=order.placed, db_path=queries.DB)
     return queries.bets_view(lot_id)
+
+
+@api.get("/money")
+def money() -> dict[str, Any]:
+    return money_queries.caixa_view()
 
 
 @api.post("/sync")
@@ -233,6 +243,18 @@ def new_turbo_lot(order: NewTurboLot) -> dict[str, Any]:
 @api.get("/turbo/lots/{lot_id}")
 def turbo_lot(lot_id: int) -> dict[str, Any]:
     return turbo_queries.lot_view(lot_id)
+
+
+@api.post("/turbo/lots/{lot_id}/bet")
+def turbo_bet(lot_id: int, order: TurboStake) -> dict[str, Any]:
+    """Anota que o lote foi apostado na Lotobanca; não faz a aposta."""
+    mark_turbo_bet(lot_id, order.stake, db_path=queries.DB)
+    return turbo_queries.lot_view(lot_id)
+
+
+@api.get("/turbo/money")
+def turbo_money() -> dict[str, Any]:
+    return money_queries.turbo_view()
 
 
 @api.get("/turbo/coverage/lot/{lot_id}")

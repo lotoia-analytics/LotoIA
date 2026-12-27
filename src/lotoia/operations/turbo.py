@@ -20,6 +20,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
+    TurboBet,
     TurboDraw,
     TurboLot,
     get_engine,
@@ -44,6 +45,7 @@ PRIZE_HITS = DRAW_SIZE
 MAX_CARDS = 100
 MAX_DRAWS_PER_LOT = 24  # O limite da teimosinha no site.
 DRAW_EVERY = timedelta(hours=1)
+STAKES = (1, 2, 3, 4)  # Reais por cartão que o site aceita.
 
 
 class TurboError(ValueError):
@@ -74,13 +76,19 @@ class Lot:
     draw_times: tuple[datetime, ...]
 
 
+@dataclass(frozen=True)
+class Bet:
+    stake: float
+    placed_at: datetime
+
+
 def _utc(moment: datetime) -> datetime:
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 
 def ensure_turbo_tables(db_path: Path = DEFAULT_DATABASE_PATH) -> None:
     with get_engine(db_path).begin() as connection:
-        for model in (TurboDraw, TurboLot):
+        for model in (TurboDraw, TurboLot, TurboBet):
             connection.execute(CreateTable(model.__table__, if_not_exists=True))
 
 
@@ -266,3 +274,38 @@ def check_lot(lot: Lot, results: Mapping[datetime, Draw]) -> list[tuple[datetime
         hits = [len(set(card) & set(draw.numbers)) for card in lot.cards] if draw else []
         checked.append((at, draw, hits))
     return checked
+
+
+# --- Apostas -------------------------------------------------------------------
+
+
+def load_turbo_bets(db_path: Path = DEFAULT_DATABASE_PATH) -> dict[int, Bet]:
+    """Lotes marcados como apostados na Lotobanca, com o valor por cartão."""
+    with get_session(db_path) as session:
+        return {
+            row.lot_id: Bet(float(row.stake), _utc(row.placed_at))
+            for row in session.query(TurboBet)
+        }
+
+
+def mark_turbo_bet(
+    lot_id: int, stake: int | None, *, db_path: Path = DEFAULT_DATABASE_PATH
+) -> None:
+    """Anota o lote inteiro como apostado, a `stake` reais por cartão; None desfaz.
+
+    O painel não faz a aposta: ela é registrada e paga na Lotobanca.
+    """
+    if not load_lots(db_path, lot_id=lot_id):
+        raise TurboError(f"O lote {lot_id} da Lotofácil Turbo não existe.")
+    if stake is not None and stake not in STAKES:
+        raise TurboError(f"A aposta vai de R$ {STAKES[0]} a R$ {STAKES[-1]} por cartão.")
+    with get_session(db_path) as session:
+        saved = session.get(TurboBet, lot_id)
+        if stake is None:
+            if saved is not None:
+                session.delete(saved)
+        elif saved is None:
+            session.add(TurboBet(lot_id=lot_id, stake=stake))
+        else:
+            saved.stake = stake
+        session.commit()
