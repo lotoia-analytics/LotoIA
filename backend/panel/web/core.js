@@ -14,6 +14,22 @@ export const betPath = (id) => `#/historico/${id}/apostar`;
 export const seq = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 export const day = (iso) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
+// A primeira resposta diz a versão desta aba. Outra versão depois dela: houve publicação.
+let version = null;
+let stale = false;
+let onStale = () => {};
+export const whenStale = (action) => { onStale = action; };
+export const isStale = () => stale;
+function readVersion(response) {
+  const current = response.headers.get('X-Panel-Version');
+  if (!current || current === version) return;
+  if (version !== null && !stale) {
+    stale = true;
+    onStale();
+  }
+  version ??= current;
+}
+
 let onSignedOut = () => {};
 export const whenSignedOut = (action) => { onSignedOut = action; };
 
@@ -25,6 +41,7 @@ export async function api(path, body) {
   } catch {
     throw new Error('Sem conexão com o painel. Tente de novo.');
   }
+  readVersion(response);
   const data = await response.json().catch(() => null);
   if (response.ok) return data;
   if (response.status === 401 && path !== 'login') onSignedOut();
@@ -83,7 +100,11 @@ export const go = (...parts) => { location.hash = `/${parts.join('/')}`; };
 export function useRoute() {
   const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const update = () => { setRoute(readRoute()); scrollTo(0, 0); };
+    const update = () => {
+      if (stale) { location.reload(); return; }
+      setRoute(readRoute());
+      scrollTo(0, 0);
+    };
     addEventListener('hashchange', update);
     return () => removeEventListener('hashchange', update);
   }, []);

@@ -27,6 +27,13 @@ O serviço recusa subir na nuvem sem PostgreSQL.
 Desligar o serviço novo. O painel atual não depende dele, e os lotes gerados no novo
 continuam no banco e aparecem no atual.
 
+## Aba aberta durante uma publicação
+
+O navegador confere os arquivos a cada carregamento (`no-cache`), mas uma aba aberta
+continua com o código antigo na memória, mesmo depois de um novo login. Por isso toda
+resposta leva `X-Panel-Version`. Quando ela muda, a tela mostra "O painel foi
+atualizado" e recarrega sozinha na próxima troca de tela ou no login.
+
 ## Rodar para testar
 
 ```bash

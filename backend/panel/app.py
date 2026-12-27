@@ -45,6 +45,7 @@ from lotoia.statistics.lot_report import chance_prize_share  # noqa: E402
 
 logger = logging.getLogger(__name__)
 WEB = Path(__file__).parent / "web"
+VERSION = build_deploy_info()["git_sha"]
 CONTENT_POLICY = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -318,6 +319,8 @@ async def headers(request: Request, call_next: Callable[[Request], Awaitable[Res
     response.headers["Content-Security-Policy"] = CONTENT_POLICY
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    # Uma aba aberta antes da publicação percebe por aqui que ficou para trás.
+    response.headers["X-Panel-Version"] = VERSION
     # A tela muda a cada publicação; os dados, a cada conferência.
     response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api") else "no-cache"
     return response
@@ -325,7 +328,7 @@ async def headers(request: Request, call_next: Callable[[Request], Awaitable[Res
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "git_sha": build_deploy_info()["git_sha"]}
+    return {"status": "ok", "git_sha": VERSION}
 
 
 @app.get("/")

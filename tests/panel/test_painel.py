@@ -204,7 +204,10 @@ def test_screen_is_served_with_its_files(client: TestClient) -> None:
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     for path in ("app.js", "core.js", "ui.js", "app.css", "vendor/htm-preact.js", "pages/consultas.js", "pages/apostar.js", "img/favicon.png"):
         assert client.get(f"/{path}").status_code == 200, path
-    assert client.get("/health").json()["status"] == "ok"
+    health = client.get("/health").json()
+    assert health["status"] == "ok"
+    # Até a resposta sem login traz a versão: é por ela que a aba antiga se atualiza.
+    assert client.get("/api/me").headers["x-panel-version"] == health["git_sha"]
     assert client.get("/app.py").status_code == 404
 
 
