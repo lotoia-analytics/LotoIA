@@ -47,6 +47,17 @@ export function useApi(path) {
   return { ...state, loading: Boolean(path) && state.path !== path, reload: useCallback(() => setRound((n) => n + 1), []) };
 }
 
+// Lê as dezenas coladas, separadas por qualquer coisa ou grudadas: "010203".
+export function parseNumbers(text) {
+  const numbers = (text.match(/\d+/g) ?? []).flatMap((run) => (run.length > 2 && run.length % 2 === 0 ? run.match(/../g) : [run])).map(Number);
+  if (!numbers.length) throw new Error('Nenhuma dezena no texto colado.');
+  const outside = numbers.filter((n) => n < 1 || n > 25);
+  if (outside.length) throw new Error(`As dezenas vão de 01 a 25. Confira: ${outside.join(', ')}.`);
+  const repeated = numbers.filter((n, i) => numbers.indexOf(n) !== i);
+  if (repeated.length) throw new Error(`Dezena repetida: ${[...new Set(repeated)].map(two).join(', ')}. Cole um cartão por vez.`);
+  return numbers.sort((a, b) => a - b);
+}
+
 // Uma ação por vez: enquanto uma roda, o botão fica travado.
 export function useAction() {
   const [state, setState] = useState({ busy: false, error: null });

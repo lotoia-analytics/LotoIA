@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
+from math import comb
 from typing import Any
 
 from sqlalchemy import func
@@ -28,24 +29,31 @@ from lotoia.operations.contest_prizes import load_contest_prizes
 from lotoia.operations.generation_performance import load_generation_performance
 from lotoia.operations.lot_cards import LotCards, LotCheck, load_latest_checks, load_lot_cards
 from lotoia.operations.lot_checking import checkable_lot_ids
-from lotoia.operations.placed_bets import bet_cost, load_placed_bets
+from lotoia.operations.placed_bets import MAX_BET_SIZE, bet_cost, load_placed_bets
 from lotoia.operations.turbo import Slot, next_slots
 from lotoia.statistics.contest_queries import (
+    BOARD_GROUPS,
+    COLUMNS,
+    LINES,
     QUERY_LABELS,
     ContestHistory,
     PatternCheck,
     parse_card,
+    pattern_chance,
 )
 from lotoia.statistics.lot_report import PRIZE_HITS, build_lot_report, chance_prize_share
 from lotoia.statistics.official_pattern_memory import (
     DRAW_SIZE,
+    REPEAT,
+    TOTAL_NUMBERS,
     OfficialPatternMemory,
     learn_official_patterns,
 )
-from lotoia.statistics.prize_value import card_prize, total_prize
+from lotoia.statistics.prize_value import BET_SIZE, PRIZE_TIERS, card_prize, total_prize
 
 DB = DEFAULT_DATABASE_PATH
 TURBO_SLOTS = 8
+PRIZE_CONTESTS = 30
 PRIZED, NO_PRIZE, WAITING, OUTSIDE = "premiado", "sem_premio", "a_conferir", "fora"
 
 
@@ -115,18 +123,35 @@ def _check_rows(checks: Sequence[PatternCheck], lottery: Lottery) -> list[dict[s
     ]
 
 
+def _board(previous: Sequence[int]) -> list[dict[str, Any]]:
+    """Grupos de dezenas que a tela realça no volante."""
+    groups = {
+        REPEAT: ("Repetidas", previous),
+        "primos": ("Primas", BOARD_GROUPS["primos"][1]),
+        "fibonacci": ("Fibonacci", BOARD_GROUPS["fibonacci"][1]),
+        "moldura": ("Moldura", BOARD_GROUPS["moldura"][1]),
+    }
+    return [
+        {"key": key, "label": label, "numbers": sorted(numbers)}
+        for key, (label, numbers) in groups.items()
+        if numbers
+    ]
+
+
 def contest_view(contest: int | None = None, lottery: Lottery = CAIXA) -> dict[str, Any]:
     past = lottery.history()
     position = len(past.draws) - 1 if contest is None else past.position(contest)
     if position is None:
         raise NotFound(f"O {lottery.noun} {contest} não está no banco.")
     draw = past.draws[position]
+    before = past.position(draw.contest - 1)
     return {
         "contest": draw.contest,
         "date": draw.date,
         "numbers": sorted(draw.numbers),
         "first": past.draws[0].contest,
         "last": past.draws[-1].contest,
+        "board": _board(past.draws[before].numbers if before is not None else ()),
         "checks": _check_rows(past.scoreboard(position, lottery.memory()), lottery),
     }
 
@@ -191,6 +216,16 @@ def moves_view(window: int, lottery: Lottery = CAIXA) -> dict[str, Any]:
     closed = {c.last_contest: c.length for c in past.cycles if not c.missing}
     return {
         "cycle": _cycle(past),
+        "lengths": [
+            {
+                "length": row.length,
+                "count": row.count,
+                "share": row.share,
+                "chance": row.chance,
+                "last_contest": row.last_contest,
+            }
+            for row in past.cycle_lengths()
+        ],
         "draws": [
             {
                 "contest": draw.contest,
@@ -221,6 +256,88 @@ def patterns_view(key: str, window: int, lottery: Lottery = CAIXA) -> dict[str, 
                 "delay": row.delay,
             }
             for row in past.pattern_values(key, window)
+        ],
+    }
+
+
+def lines_view(window: int, lottery: Lottery = CAIXA) -> dict[str, Any]:
+    """Quantas dezenas saem em cada linha e em cada coluna do volante."""
+    past = lottery.history()
+    window = _window(past, window)
+
+    def rows(keys: Sequence[str]) -> list[dict[str, Any]]:
+        return [
+            {
+                "key": key,
+                "numbers": list(BOARD_GROUPS[key][1]),
+                "shares": past.group_shares(key, window),
+                "last": int(past.features[key][-1]),
+            }
+            for key in keys
+        ]
+
+    return {
+        "window": window,
+        "last": past.draws[-1].contest,
+        "chances": [
+            pattern_chance(LINES[0], value) for value in range(len(BOARD_GROUPS[LINES[0]][1]) + 1)
+        ],
+        "lines": rows(LINES),
+        "columns": rows(COLUMNS),
+    }
+
+
+def positions_view(window: int, lottery: Lottery = CAIXA) -> dict[str, Any]:
+    past = lottery.history()
+    window = _window(past, window)
+    return {
+        "window": window,
+        "last": past.draws[-1].contest,
+        "rows": [
+            {
+                "position": row.position,
+                "top": [
+                    {"number": number, "share": share, "chance": chance}
+                    for number, share, chance in row.top
+                ],
+                "lowest": row.lowest,
+                "highest": row.highest,
+                "last": row.last,
+            }
+            for row in past.position_stats(window)
+        ],
+    }
+
+
+def board_view(lottery: Lottery = CAIXA) -> list[dict[str, Any]]:
+    """Os grupos do volante para um cartão do próximo concurso."""
+    return _board(lottery.history().draws[-1].numbers)
+
+
+def one_in(card_size: int) -> float:
+    """Um cartão deste tamanho faz 15 acertos uma vez a cada tantos."""
+    return comb(TOTAL_NUMBERS, DRAW_SIZE) / comb(card_size, DRAW_SIZE)
+
+
+def prices_view() -> dict[str, Any]:
+    """Preço, chance e prêmio de cada tamanho de cartão, com os valores de um concurso."""
+    last = _history_version()[1]
+    found = load_contest_prizes(DB, contests=range(max(1, last - PRIZE_CONTESTS + 1), last + 1))
+    # O mais recente com as cinco faixas pagas; sem nenhum, o mais completo.
+    contest = max(found, key=lambda number: (len(found[number]), number), default=None)
+    prizes = found[contest] if contest else {}
+    return {
+        "contest": contest if prizes else None,
+        "sizes": [
+            {
+                "size": size,
+                "price": bet_cost(size),
+                "bets": comb(size, BET_SIZE),
+                "chance": chance_prize_share(size),
+                "one_in": one_in(size),
+                "prizes": {hits: card_prize(size, hits, prizes) for hits in PRIZE_TIERS},
+            }
+            for size in range(BET_SIZE, MAX_BET_SIZE + 1)
         ],
     }
 
