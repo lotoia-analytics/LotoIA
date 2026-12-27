@@ -11,6 +11,7 @@ ensure_src_layout()
 
 from lotoia.clients.deploy_info import build_deploy_info
 from lotoia.clients.free_trial import deliver_client_results  # noqa: E402
+from lotoia.clients.pool_sender import start_pool_sender  # noqa: E402
 from lotoia.config import settings  # noqa: E402
 from lotoia.data.loader import DEFAULT_HISTORY_PATH, load_draws_csv  # noqa: E402
 from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
@@ -49,6 +50,7 @@ def _after_result_check(db_path: Path) -> None:
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     stop = threading.Event()
     start_result_auto_sync(stop, after_check=_after_result_check)
+    start_pool_sender(stop)
     yield
     stop.set()
 

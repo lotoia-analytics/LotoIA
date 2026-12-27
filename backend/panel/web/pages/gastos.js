@@ -58,7 +58,7 @@ function Ledger({ data, lottery }) {
     ${months.length > 1 && html`<div style="max-width: 280px"><${Select} id="month" label="Mês" options=${months.map((m) => [m.month, monthName(m.month)])} value=${month.month} onPick=${setPicked} /></div>`}
     <${Month} month=${month} />
     <div class="row"><${Bets} bets=${month.bets} base=${lottery.base} /><${History} months=${months} total=${total} /></div>
-    <p class="muted small">Só entra o que você marcou com "Já joguei". O prêmio conta no mês da aposta.</p>`;
+    <p class="muted small">Só entra o que você marcou com "Já joguei". O prêmio conta no mês da aposta.${lottery === CAIXA && ' Os cartões de bolão ficam em Bolões.'}</p>`;
 }
 
 const Money = ({ lottery, title }) => {

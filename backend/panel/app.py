@@ -17,7 +17,7 @@ from lotoia_runtime import ensure_src_layout
 
 ensure_src_layout()
 
-from backend.panel import auth, money_queries, queries, turbo_queries  # noqa: E402
+from backend.panel import auth, money_queries, pool_queries, queries, turbo_queries  # noqa: E402
 from lotoia.clients.deploy_info import build_deploy_info  # noqa: E402
 from lotoia.database.contest_repository import ContestRepository  # noqa: E402
 from lotoia.database.database import DEFAULT_DATABASE_PATH  # noqa: E402
@@ -33,7 +33,12 @@ from lotoia.operations.lot_creation import (  # noqa: E402
     create_lot,
     resolve_target,
 )
-from lotoia.operations.placed_bets import ensure_placed_bets_table, mark_bet  # noqa: E402
+from lotoia.operations import pools  # noqa: E402
+from lotoia.operations.placed_bets import (  # noqa: E402
+    ensure_placed_bets_table,
+    mark_bet,
+    mark_whole_lot,
+)
 from lotoia.operations.turbo import (  # noqa: E402
     Draw,
     create_lot as create_turbo_lot,
@@ -68,6 +73,23 @@ class Bet(BaseModel):
 
 class Card(BaseModel):
     numbers: list[int]
+
+
+class NewPool(BaseModel):
+    name: str
+    lot: int
+    quotas: int
+    min_quotas: int
+
+
+class PoolPerson(BaseModel):
+    name: str
+    phone: str
+    quotas: int
+
+
+class Payment(BaseModel):
+    paid: bool
 
 
 class NewTurboLot(BaseModel):
@@ -142,6 +164,78 @@ def bet(lot_id: int, order: Bet) -> dict[str, Any]:
 @api.get("/money")
 def money() -> dict[str, Any]:
     return money_queries.caixa_view()
+
+
+@api.get("/pools")
+def all_pools() -> dict[str, Any]:
+    return pool_queries.pools_view()
+
+
+@api.post("/pools")
+def new_pool(order: NewPool) -> dict[str, Any]:
+    pool_id = pools.create_pool(
+        name=order.name,
+        lot_id=order.lot,
+        quotas=order.quotas,
+        min_quotas=order.min_quotas,
+        db_path=queries.DB,
+    )
+    return pool_queries.pool_view(pool_id)
+
+
+@api.get("/pools/{pool_id}")
+def pool(pool_id: int) -> dict[str, Any]:
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/delete")
+def delete_pool(pool_id: int) -> dict[str, bool]:
+    pools.delete_pool(pool_id, db_path=queries.DB)
+    return {"deleted": True}
+
+
+@api.post("/pools/{pool_id}/members")
+def new_member(pool_id: int, person: PoolPerson) -> dict[str, Any]:
+    pools.add_member(pool_id, **person.model_dump(), db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/members/{member_id}")
+def change_member(pool_id: int, member_id: int, person: PoolPerson) -> dict[str, Any]:
+    pools.update_member(pool_id, member_id, **person.model_dump(), db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/members/{member_id}/paid")
+def member_paid(pool_id: int, member_id: int, payment: Payment) -> dict[str, Any]:
+    pools.set_paid(pool_id, member_id, paid=payment.paid, db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/members/{member_id}/remove")
+def remove_member(pool_id: int, member_id: int) -> dict[str, Any]:
+    pools.remove_member(pool_id, member_id, db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/placed")
+def pool_placed(pool_id: int) -> dict[str, Any]:
+    """Anota que todos os cartões do bolão foram apostados; não faz a aposta."""
+    mark_whole_lot(pool_queries.pool_view(pool_id)["lot"], db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/send")
+def send_pool(pool_id: int) -> dict[str, Any]:
+    """Fecha as cotas e põe na fila; quem envia é o serviço do WhatsApp."""
+    pools.close_pool(pool_id, db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
+
+
+@api.post("/pools/{pool_id}/retry")
+def retry_pool(pool_id: int) -> dict[str, Any]:
+    pools.retry_failed(pool_id, db_path=queries.DB)
+    return pool_queries.pool_view(pool_id)
 
 
 @api.post("/sync")
@@ -295,6 +389,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     enforce_cloud_runtime_policy(DEFAULT_DATABASE_PATH)
     ensure_placed_bets_table(DEFAULT_DATABASE_PATH)
     ensure_turbo_tables(DEFAULT_DATABASE_PATH)
+    pools.ensure_pool_tables(DEFAULT_DATABASE_PATH)
     yield
 
 

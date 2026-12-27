@@ -1,6 +1,7 @@
 import { html, render, useEffect, useState } from './vendor/htm-preact.js';
 import { api, go, isStale, useAction, useRoute, whenSignedOut, whenStale } from './core.js';
 import { Failure, Icon } from './ui.js';
+import { Boloes } from './pages/boloes.js';
 import { Cobertura } from './pages/cobertura.js';
 import { Conferir } from './pages/conferir.js';
 import { Consultas } from './pages/consultas.js';
@@ -17,6 +18,7 @@ const PAGES = {
   consultas: ['Consultas', Consultas],
   cobertura: ['Cobertura', Cobertura],
   historico: ['Histórico', Historico],
+  boloes: ['Bolões', Boloes],
   gastos: ['Gastos', Gastos],
 };
 // A Lotofácil Turbo tem menu e telas próprios, em #/turbo/...

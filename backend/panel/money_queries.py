@@ -15,6 +15,7 @@ from lotoia.clients.draw_schedule import SAO_PAULO
 from lotoia.operations.contest_prizes import load_contest_prizes
 from lotoia.operations.lot_cards import load_latest_checks, load_lot_cards
 from lotoia.operations.placed_bets import load_bet_times
+from lotoia.operations.pools import pooled_lots
 from lotoia.operations.turbo import (
     PRIZE_HITS,
     PRIZE_PER_REAL,
@@ -87,7 +88,9 @@ def _by_month(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def caixa_view() -> dict[str, Any]:
-    bets = load_bet_times(queries.DB)
+    # O dinheiro do bolão é do grupo e tem conta própria.
+    pooled = pooled_lots(queries.DB)
+    bets = {lot: placed for lot, placed in load_bet_times(queries.DB).items() if lot not in pooled}
     lots = {lot.lot_id: lot for lot in load_lot_cards(queries.DB, lot_ids=list(bets))}
     checks = {lot: c for lot, c in load_latest_checks(queries.DB).items() if lot in bets}
     prizes = load_contest_prizes(queries.DB, contests={c.contest for c in checks.values()})

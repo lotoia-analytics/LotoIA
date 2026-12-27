@@ -91,6 +91,16 @@ label.lab { display: block; margin-bottom: 6px; }
 .mini.done { background: var(--raised); border-color: var(--accent); color: var(--accent); }
 .mini[aria-current=true] { box-shadow: 0 0 0 2px var(--ink); }
 
+/* Bolões */
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.person { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.person > :first-child { flex: 1 1 190px; }
+.step { display: flex; gap: 14px; }
+.step > i { flex: none; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-weight: 700; background: var(--raised); color: var(--muted); }
+.step.done > i { background: var(--accent); color: var(--on-accent); }
+.step > div { flex: 1; }
+.message { margin: 0; padding: 16px 18px; border-radius: 4px 16px 16px 16px; background: var(--raised); font: inherit; font-size: 15px; white-space: pre-wrap; max-height: 460px; overflow-y: auto; }
+
 /* Leituras */
 .big { font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 20px; }
