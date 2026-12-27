@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from functools import lru_cache
-from math import comb
 from pathlib import Path
 from typing import Any
 
@@ -31,8 +30,6 @@ from lotoia.operations.turbo import (
 )
 from lotoia.statistics.contest_queries import ContestHistory
 from lotoia.statistics.official_pattern_memory import (
-    DRAW_SIZE,
-    TOTAL_NUMBERS,
     OfficialPatternMemory,
     learn_official_patterns,
 )
@@ -177,6 +174,14 @@ def _missing(latest: Draw | None, now: datetime) -> int:
     return max(0, (now - latest.scheduled_at) // DRAW_EVERY) if latest else 0
 
 
+def sizes_view() -> list[dict[str, Any]]:
+    """Chance e prêmio por R$ 1 de cada tamanho de cartão."""
+    return [
+        {"size": size, "one_in": queries.one_in(size), "prize": PRIZE_PER_REAL[size]}
+        for size in CARD_SIZES
+    ]
+
+
 def home_view() -> dict[str, Any]:
     results = load_results(queries.DB, limit=1)
     latest = results[0] if results else None
@@ -200,14 +205,7 @@ def home_view() -> dict[str, Any]:
             "prized": sum(lot["prized"] for lot in lots),
             "best": max((lot["best"] for lot in lots if lot["best"] is not None), default=None),
         },
-        "sizes": [
-            {
-                "size": size,
-                "one_in": comb(TOTAL_NUMBERS, DRAW_SIZE) / comb(size, DRAW_SIZE),
-                "prize": PRIZE_PER_REAL[size],
-            }
-            for size in CARD_SIZES
-        ],
+        "sizes": sizes_view(),
         "max_cards": MAX_CARDS,
         "max_draws": MAX_DRAWS_PER_LOT,
     }

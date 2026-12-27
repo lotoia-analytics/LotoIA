@@ -1,6 +1,6 @@
 import { html, useEffect, useRef, useState } from '../vendor/htm-preact.js';
-import { api, downloadCsv, oneIn, pct, plural, seq, two, useApi } from '../core.js';
-import { Bar, Big, Checks, Chips, cycleNote, cycleText, Failure, Grid25, insideCount, insideText, Load, Select, Tabs } from '../ui.js';
+import { api, downloadCsv, money, oneIn, parseNumbers, pct, plural, seq, two, useApi } from '../core.js';
+import { Bar, Big, Board, Checks, Chips, cycleNote, cycleText, Failure, insideCount, insideText, Load, Select, Tabs } from '../ui.js';
 
 // As mesmas telas servem à Lotofácil e à Lotofácil Turbo, cada uma com o próprio histórico.
 const CAIXA = { api: '', base: '', noun: 'concurso', file: 'lotofacil', minSize: 15, chance: (share) => pct(share), chanceText: 'chance de fazer 11 ou mais' };
@@ -31,7 +31,7 @@ function Contest({ lottery }) {
       </div>
       <${Failure}>${view.error}<//>
       <p class="muted">Sorteado em ${data.date}.</p>
-      <${Grid25} state=${(n) => (data.numbers.includes(n) ? 'hit' : '')} />
+      <${Board} numbers=${data.numbers} groups=${data.board} />
     </div>
     <div class="stack" style="flex: 1.7 1 380px"><h2>${insideText(data.checks)}</h2><${Checks} checks=${data.checks} /></div>
   </section>`}<//>`;
@@ -79,6 +79,13 @@ function NumbersPage({ lottery }) {
   </section>`;
 }
 
+const CycleLengths = ({ lottery, rows }) => rows.length > 0 && html`
+  <div class="head"><h2>Quanto os ciclos duraram</h2><${Csv} onClick=${() => downloadCsv(`${lottery.file}-ciclos`, ['Duração', 'Vezes', '% dos ciclos', '% ao acaso', 'Último'], rows.map((r) => [r.length, r.count, pct(r.share), pct(r.chance), r.last_contest]))} /></div>
+  <div class="scroll"><table style="min-width: 480px; max-width: 760px">
+    <thead><tr><th scope="col">Duração</th><th scope="col">Vezes</th><th scope="col">Dos ciclos</th><th scope="col">Ao acaso</th><th scope="col">Último</th></tr></thead>
+    <tbody>${rows.map((row) => html`<tr key=${row.length}><th scope="row">${plural(row.length, lottery.noun, `${lottery.noun}s`)}</th><td>${row.count}</td><td><strong>${pct(row.share)}</strong></td><td>${pct(row.chance)}</td><td>${row.last_contest}</td></tr>`)}</tbody>
+  </table></div>`;
+
 function Moves({ lottery }) {
   const [window, setWindow] = useState(20);
   const view = useApi(`${lottery.api}moves?window=${window}`);
@@ -88,7 +95,8 @@ function Moves({ lottery }) {
     <div class="scroll"><table class="moves" style="min-width: 800px"><tbody>${data.draws.map((draw) => html`<tr key=${draw.contest} class=${draw.closed ? 'closed' : ''}><th scope="row">${draw.contest}</th>${seq(1, 25).map((n) => html`<td key=${n}><span class=${draw.numbers.includes(n) ? 'hit' : ''}>${draw.numbers.includes(n) ? two(n) : ''}</span></td>`)}</tr>`)}</tbody>
       <tfoot>${[['Vezes', 'count'], ['Atraso', 'delay'], ['Maior atraso', 'longest_delay'], ['Mais seguidas', 'longest_streak']].map(([name, key]) => html`<tr key=${key} class="muted"><th scope="row" style="font-weight: 500">${name}</th>${data.numbers.slice().sort(ORDERS.number[1]).map((row) => html`<td key=${row.number}>${row[key]}</td>`)}</tr>`)}</tfoot>
     </table></div>
-    <p class="muted small">A linha marca o ${lottery.noun} em que um ciclo fechou.</p>`}<//></section>`;
+    <p class="muted small">A linha marca o ${lottery.noun} em que um ciclo fechou.</p>
+    <${CycleLengths} lottery=${lottery} rows=${data.lengths} />`}<//></section>`;
 }
 
 function Patterns({ lottery }) {
@@ -106,11 +114,90 @@ function Patterns({ lottery }) {
   }}<//></section>`;
 }
 
+const lineName = (key) => key.replace('linha_', 'Linha ').replace('coluna_', 'Coluna ');
+
+function Lines({ lottery }) {
+  const [window, setWindow] = useState(100);
+  const view = useApi(`${lottery.api}lines?window=${window}`);
+  return html`<section class="box stack"><${Windows} lottery=${lottery} value=${window} onPick=${setWindow} /><${Load} from=${view}>${(data) => {
+    const table = (name, rows) => html`<h2>${name}</h2>
+      <div class="scroll"><table style="min-width: 640px">
+        <thead><tr><th scope="col">Dezenas</th>${seq(0, 5).map((n) => html`<th key=${n} scope="col">Saíram ${n}</th>`)}<th scope="col">No ${data.last}</th></tr></thead>
+        <tbody>${rows.map((row) => html`<tr key=${row.key}><th scope="row">${row.numbers.map(two).join(' ')}</th>${row.shares.map((share, n) => html`<td key=${n}>${share === Math.max(...row.shares) ? html`<strong>${pct(share)}</strong>` : pct(share)}</td>`)}<td>${row.last}</td></tr>`)}
+          <tr class="muted"><th scope="row" style="font-weight: 500">Ao acaso</th>${data.chances.map((share, n) => html`<td key=${n}>${pct(share)}</td>`)}<td></td></tr></tbody>
+      </table></div>`;
+    const all = [...data.lines, ...data.columns];
+    return html`<div class="head"><p class="muted">Quantas das 5 dezenas saíram, em ${data.window} ${lottery.noun}s.</p><${Csv} onClick=${() => downloadCsv(`${lottery.file}-linhas-e-colunas`, ['Grupo', 'Dezenas', ...seq(0, 5).map((n) => `% com ${n}`), `No ${data.last}`], all.map((r) => [lineName(r.key), r.numbers.map(two).join(' '), ...r.shares.map((s) => pct(s)), r.last]))} /></div>
+      ${table('Linhas do volante', data.lines)}${table('Colunas do volante', data.columns)}`;
+  }}<//></section>`;
+}
+
+const PLACES = ['Mais comum', '2ª mais comum', '3ª mais comum'];
+
+function Positions({ lottery }) {
+  const [window, setWindow] = useState(100);
+  const view = useApi(`${lottery.api}positions?window=${window}`);
+  return html`<section class="box stack"><${Windows} lottery=${lottery} value=${window} onPick=${setWindow} /><${Load} from=${view}>${(data) => html`
+    <div class="head"><p class="muted">Com as 15 dezenas em ordem crescente, em ${data.window} ${lottery.noun}s.</p><${Csv} onClick=${() => downloadCsv(`${lottery.file}-posicoes`, ['Posição', ...PLACES.flatMap((name) => [name, '%', '% ao acaso']), 'Menor', 'Maior', `No ${data.last}`], data.rows.map((r) => [r.position, ...PLACES.flatMap((_, i) => (r.top[i] ? [two(r.top[i].number), pct(r.top[i].share), pct(r.top[i].chance)] : ['', '', ''])), two(r.lowest), two(r.highest), two(r.last)]))} /></div>
+    <div class="scroll"><table style="min-width: 760px">
+      <thead><tr><th scope="col">Posição</th>${PLACES.map((name) => html`<th key=${name} scope="col">${name}</th>`)}<th scope="col">Menor e maior</th><th scope="col">No ${data.last}</th></tr></thead>
+      <tbody>${data.rows.map((row) => html`<tr key=${row.position}><th scope="row">${row.position}ª</th>${PLACES.map((name, i) => { const top = row.top[i]; return html`<td key=${name}>${top ? html`<strong>${two(top.number)}</strong> <span class="muted">em ${pct(top.share, 0)}, acaso ${pct(top.chance, 0)}</span>` : '–'}</td>`; })}<td>${two(row.lowest)} a ${two(row.highest)}</td><td>${two(row.last)}</td></tr>`)}</tbody>
+    </table></div>`}<//></section>`;
+}
+
+const HITS = seq(11, 15);
+
+const CaixaPrices = ({ data }) => html`
+  <div class="scroll"><table style="min-width: 940px">
+    <thead><tr><th scope="col">Cartão</th><th scope="col">Preço</th><th scope="col">11 ou mais</th><th scope="col">15 acertos</th>${HITS.map((n) => html`<th key=${n} scope="col">Paga com ${n}</th>`)}</tr></thead>
+    <tbody>${data.sizes.map((row) => html`<tr key=${row.size}><th scope="row">${row.size} dezenas</th><td><strong>${money(row.price)}</strong></td><td>${pct(row.chance)}</td><td>${oneIn(row.one_in)}</td>${HITS.map((n) => html`<td key=${n}>${row.prizes[n] === null ? '–' : money(row.prizes[n])}</td>`)}</tr>`)}</tbody>
+  </table></div>
+  ${data.contest && html`<p class="muted small">Prêmios com os valores do concurso ${data.contest}. Os de 14 e 15 acertos mudam a cada concurso.</p>`}
+  <p class="muted small">O preço e a chance de 15 acertos crescem juntos: o cartão de 16 custa 16 vezes mais e tem 16 vezes mais chance.</p>`;
+
+const TurboPrices = ({ data }) => html`
+  <div class="scroll"><table style="min-width: 520px; max-width: 760px">
+    <thead><tr><th scope="col">Cartão</th><th scope="col">Chance de 15</th><th scope="col">Paga por R$ 1</th><th scope="col">Volta em média por R$ 1</th></tr></thead>
+    <tbody>${data.sizes.map((row) => html`<tr key=${row.size}><th scope="row">${row.size} dezenas</th><td>${oneIn(row.one_in)}</td><td><strong>${money(row.prize)}</strong></td><td>${money(row.prize / row.one_in)}</td></tr>`)}</tbody>
+  </table></div>
+  <p class="muted small">Só 15 acertos dá prêmio. Valores da tabela do site em 25/12/2026.</p>`;
+
+function Prices({ lottery }) {
+  const view = useApi(`${lottery.api}prices`);
+  return html`<section class="box stack"><h2>Quanto custa e quanto paga cada cartão</h2><${Load} from=${view}>${(data) => (lottery === TURBO ? html`<${TurboPrices} data=${data} />` : html`<${CaixaPrices} data=${data} />`)}<//></section>`;
+}
+
 const MAX_SIZE = 23;
+
+function Paste({ onCard }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState(null);
+  const mark = (pasted) => {
+    try {
+      const numbers = parseNumbers(pasted);
+      if (numbers.length > MAX_SIZE) throw new Error(`O cartão vai até ${MAX_SIZE} dezenas. Você colou ${numbers.length}.`);
+      onCard(numbers);
+      setText('');
+      setError(null);
+    } catch (problem) {
+      setText(pasted);
+      setError(problem.message);
+    }
+  };
+  return html`<form class="stack tight" onSubmit=${(event) => { event.preventDefault(); mark(text); }}>
+    <label for="paste">Colar jogo</label>
+    <div style="display: flex; gap: 10px">
+      <input id="paste" class="field" autocomplete="off" placeholder="01 02 05 08…" value=${text} onInput=${(event) => setText(event.target.value)} onPaste=${(event) => { event.preventDefault(); mark(event.clipboardData.getData('text')); }} />
+      <button type="submit" class="btn soft" style="flex: none" disabled=${!text.trim()}>Marcar</button>
+    </div>
+    <${Failure}>${error}<//>
+  </form>`;
+}
 
 function CardPage({ lottery }) {
   const [mine, setMine] = useState([]);
   const [reading, setReading] = useState({ data: null, error: null });
+  const board = useApi(`${lottery.api}board`);
   const full = mine.length >= lottery.minSize;
   useEffect(() => {
     if (!full) return undefined;
@@ -123,11 +210,13 @@ function CardPage({ lottery }) {
   return html`<section class="box row" style="gap: 32px">
     <div class="stack" style="flex: 1 1 280px; max-width: 400px">
       <h2>${mine.length === 1 ? '1 dezena marcada' : `${mine.length} dezenas marcadas`}</h2>
-      <div class="grid25">${seq(1, 25).map((n) => html`<button key=${n} type="button" class="ball ${mine.includes(n) ? 'hit' : ''}" aria-pressed=${String(mine.includes(n))} onClick=${() => toggle(n)}>${two(n)}</button>`)}</div>
+      <${Paste} onCard=${setMine} />
+      <${Board} numbers=${mine} groups=${board.data ?? []} onToggle=${toggle} />
+      <${Failure}>${board.error}<//>
       <button type="button" class="btn soft" disabled=${!mine.length} onClick=${() => setMine([])}>Limpar</button>
     </div>
     <div class="stack" style="flex: 1.7 1 380px" aria-live="polite">
-      ${!full ? html`<p class="muted">Toque nas dezenas do seu cartão. A leitura aparece com ${lottery.minSize} ou mais, até ${MAX_SIZE}.</p>` : html`<${Failure}>${error}<//>${data && html`
+      ${!full ? html`<p class="muted">Cole seu jogo ou toque nas dezenas. A leitura aparece com ${lottery.minSize} ou mais, até ${MAX_SIZE}.</p>` : html`<${Failure}>${error}<//>${data && html`
         <div class="row" style="gap: 20px 48px"><${Big} value=${lottery.chance(data.chance)}>${lottery.chanceText}<//>${Object.entries(data.past_hits).map(([hits, count]) => html`<${Big} key=${hits} value=${count}>vezes com ${hits}<//>`)}</div>
         <p class="muted small">Contando os ${data.contests} ${lottery.noun}s já realizados.</p>
         <h2>${insideText(data.checks)}</h2><${Checks} checks=${data.checks} />`}`}
@@ -141,7 +230,10 @@ export const QUERIES = [
   { path: 'consultas/dezenas', name: 'Dezenas', about: 'Mais sorteadas e mais atrasadas', view: NumbersPage },
   { path: 'consultas/ciclo', name: 'Movimentação e ciclo', about: 'O mapa dos sorteios e as que faltam no ciclo', view: Moves },
   { path: 'consultas/padroes', name: 'Padrões', about: 'Quantas vezes cada valor já saiu', view: Patterns },
-  { path: 'consultas/cartao', name: 'Analisar cartão', about: 'Marque um cartão e veja a leitura dele', view: CardPage },
+  { path: 'consultas/linhas', name: 'Linhas e colunas', about: 'Quantas dezenas saem em cada parte do volante', view: Lines },
+  { path: 'consultas/posicoes', name: 'Dezenas por posição', about: 'Da menor à maior, quais saem mais em cada lugar', view: Positions },
+  { path: 'consultas/precos', name: 'Prêmios e custos', about: 'Preço, chance e prêmio por tamanho de cartão', view: Prices },
+  { path: 'consultas/cartao', name: 'Analisar cartão', about: 'Cole ou marque um cartão e veja a leitura dele', view: CardPage },
 ];
 
 export function Consultas({ route, lottery = CAIXA }) {

@@ -1,14 +1,20 @@
+from math import comb
+
 import pytest
 
 from lotoia.data.loader import load_draws_csv
 from lotoia.models.draw import Draw
 from lotoia.statistics.contest_queries import (
     ABOVE,
+    COLUMNS,
     EXPECTED,
+    LINES,
     QUERY_LABELS,
     ContestHistory,
+    cycle_chance,
     parse_card,
     pattern_chance,
+    position_chance,
 )
 from lotoia.statistics.official_pattern_memory import (
     LABELS,
@@ -112,3 +118,36 @@ def test_parse_card() -> None:
     ):
         with pytest.raises(ValueError, match=message):
             parse_card(text)
+
+
+def test_position_stats(history: ContestHistory) -> None:
+    rows = history.position_stats(300)
+    assert [row.position for row in rows] == list(range(1, 16))
+    ordered = [sorted(draw.numbers) for draw in history.draws[-300:]]
+    first = [numbers[0] for numbers in ordered]
+    number, share, _ = rows[0].top[0]
+    assert share == first.count(number) / 300 == max(map(first.count, first)) / 300
+    assert (rows[0].lowest, rows[0].highest) == (min(first), max(first))
+    assert [row.last for row in rows] == ordered[-1]
+    for position in range(1, 16):
+        chances = (position_chance(position, number) for number in range(1, 26))
+        assert sum(chances) == pytest.approx(1)
+
+
+def test_cycle_lengths() -> None:
+    draws = [FIRST, LAST, FIRST, FIRST, LAST, LAST, FIRST, FIRST]
+    history = ContestHistory.build([_draw(i, n) for i, n in enumerate(draws, start=1)])
+    rows = {row.length: row for row in history.cycle_lengths()}
+    assert (rows[2].count, rows[2].last_contest) == (2, 7)
+    assert (rows[3].count, rows[3].last_contest) == (1, 5)
+    # Fechar em dois: o segundo sorteio traz as 10 dezenas que faltaram.
+    assert cycle_chance(1) == 0
+    assert cycle_chance(2) == pytest.approx(comb(15, 5) / comb(25, 15))
+    assert sum(cycle_chance(length) for length in range(1, 80)) == pytest.approx(1)
+
+
+def test_group_shares(history: ContestHistory) -> None:
+    for key in (*LINES, *COLUMNS):
+        shares = history.group_shares(key, 300)
+        assert len(shares) == 6
+        assert sum(shares) == pytest.approx(1)

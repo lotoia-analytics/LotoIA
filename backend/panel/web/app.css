@@ -70,6 +70,9 @@ label.lab { display: block; margin-bottom: 6px; }
 .ball { aspect-ratio: 1; width: 100%; padding: 0; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--muted); }
 .ball.played { border-color: var(--accent); color: var(--ink); }
 .ball.hit { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ball.ring { box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--warn); }
+.grid25.totals { grid-template-columns: repeat(5, minmax(0, 1fr)) 28px; max-width: 397px; }
+.total { display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: var(--muted); }
 .nums { display: flex; flex-wrap: wrap; gap: 4px; }
 .num { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--raised); color: var(--muted); }
 .num.hit { background: var(--accent); color: var(--on-accent); }

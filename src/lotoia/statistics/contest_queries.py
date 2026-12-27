@@ -18,6 +18,7 @@ from lotoia.models.draw import Draw
 from lotoia.statistics.lot_report import PRIZE_HITS, chance_prize_share
 from lotoia.statistics.official_pattern_memory import (
     DRAW_SIZE,
+    GROUPS,
     LABELS,
     MAX_CARD_SIZE,
     REPEAT,
@@ -35,6 +36,10 @@ QUERY_GROUPS: dict[str, tuple[str, tuple[int, ...]]] = {
     "multiplos_3": ("Múltiplos de 3", tuple(range(3, TOTAL_NUMBERS + 1, 3))),
     "fibonacci": ("Números de Fibonacci", (1, 2, 3, 5, 8, 13, 21)),
 }
+# Grupos que a tela realça no volante.
+BOARD_GROUPS = {**GROUPS, **QUERY_GROUPS}
+LINES = tuple(f"linha_{i}" for i in range(1, 6))
+COLUMNS = tuple(f"coluna_{i}" for i in range(1, 6))
 QUERY_LABELS = {**LABELS, **{key: label for key, (label, _) in QUERY_GROUPS.items()}}
 
 ABOVE, EXPECTED, BELOW = "acima", "esperado", "abaixo"
@@ -72,6 +77,26 @@ class PatternValue:
     chance: float
     last_contest: int
     delay: int
+
+
+@dataclass(frozen=True)
+class PositionStats:
+    """Dezenas que já saíram em uma posição do sorteio em ordem crescente."""
+
+    position: int
+    top: tuple[tuple[int, float, float], ...]  # Dezena, parte dos concursos e acaso.
+    lowest: int
+    highest: int
+    last: int
+
+
+@dataclass(frozen=True)
+class CycleLength:
+    length: int
+    count: int
+    share: float
+    chance: float
+    last_contest: int
 
 
 @dataclass(frozen=True)
@@ -151,6 +176,48 @@ class ContestHistory:
                 seen[:] = False
                 start = index + 1
         return tuple(cycles)
+
+    def cycle_lengths(self) -> list[CycleLength]:
+        """Quantos ciclos fechados levaram cada número de concursos."""
+        closed = [cycle for cycle in self.cycles if not cycle.missing]
+        last = {cycle.length: cycle.last_contest for cycle in closed}
+        return [
+            CycleLength(
+                length=length,
+                count=count,
+                share=count / len(closed),
+                chance=cycle_chance(length),
+                last_contest=last[length],
+            )
+            for length, count in sorted(Counter(c.length for c in closed).items())
+        ]
+
+    def position_stats(self, window: int, top: int = 3) -> list[PositionStats]:
+        """As dezenas mais comuns em cada posição, do menor número ao maior."""
+        ordered = np.array([sorted(draw.numbers) for draw in self.draws[-window:]])
+        rows = []
+        for index, column in enumerate(ordered.T, start=1):
+            counts = Counter(column.tolist())
+            common = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:top]
+            rows.append(
+                PositionStats(
+                    position=index,
+                    top=tuple(
+                        (number, count / len(column), position_chance(index, number))
+                        for number, count in common
+                    ),
+                    lowest=min(counts),
+                    highest=max(counts),
+                    last=int(column[-1]),
+                )
+            )
+        return rows
+
+    def group_shares(self, key: str, window: int) -> list[float]:
+        """Parte dos concursos em que saíram 0, 1, 2... dezenas do grupo."""
+        values = self.features[key][-window:]
+        size = len(BOARD_GROUPS[key][1])
+        return [float((values == value).mean()) for value in range(size + 1)]
 
     def position(self, contest: int) -> int | None:
         found = np.flatnonzero(self.contests == contest)
@@ -268,6 +335,30 @@ def pattern_chance(key: str, value: int) -> float:
         )
     chances = chance_distributions()[key]
     return float(chances[value]) if value < len(chances) else 0.0
+
+
+def position_chance(position: int, number: int) -> float:
+    """Probabilidade de a dezena ser a de ordem `position` no sorteio."""
+    return (
+        comb(number - 1, position - 1)
+        * comb(TOTAL_NUMBERS - number, DRAW_SIZE - position)
+        / comb(TOTAL_NUMBERS, DRAW_SIZE)
+    )
+
+
+def cycle_chance(length: int) -> float:
+    """Probabilidade de as 25 dezenas saírem em exatamente `length` concursos."""
+
+    def closed_by(draws: int) -> float:
+        total = comb(TOTAL_NUMBERS, DRAW_SIZE)
+        return sum(
+            (-1) ** absent
+            * comb(TOTAL_NUMBERS, absent)
+            * (comb(TOTAL_NUMBERS - absent, DRAW_SIZE) / total) ** draws
+            for absent in range(TOTAL_NUMBERS - DRAW_SIZE + 1)
+        )
+
+    return closed_by(length) - closed_by(length - 1) if length > 1 else 0.0
 
 
 def parse_card(text: str) -> tuple[int, ...]:
