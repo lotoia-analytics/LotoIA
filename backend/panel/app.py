@@ -148,7 +148,7 @@ def sync() -> dict[str, Any]:
 
 
 def query_routes(lottery: queries.Lottery) -> APIRouter:
-    """As mesmas consultas para os concursos da Caixa e para os sorteios da LotoTurbo."""
+    """As mesmas consultas para os concursos da Caixa e para os sorteios da Lotofácil Turbo."""
     routes = APIRouter()
 
     @routes.get("/contests/recent")

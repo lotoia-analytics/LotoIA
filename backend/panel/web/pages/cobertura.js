@@ -22,7 +22,7 @@ const Report = ({ report }) => {
     </div>`;
 };
 
-// `base` é '' na Lotofácil e 'turbo/' na LotoTurbo, no endereço da tela e no da API.
+// `base` é '' na Lotofácil e 'turbo/' na Lotofácil Turbo, no endereço da tela e no da API.
 const OneLot = ({ base, lots, picked }) => {
   const lot = lots.find((row) => String(row.id) === picked) ?? lots[0];
   const report = useApi(`${base}coverage/lot/${lot.id}`);
@@ -42,7 +42,7 @@ export function Cobertura({ route, base = '' }) {
   const lots = useApi(`${base}lots`);
   const bySize = route[0] === 'tamanho';
   return html`<div class="page">
-    <h1>Cobertura${base ? ' da LotoTurbo' : ''}</h1>
+    <h1>Cobertura${base ? ' da Lotofácil Turbo' : ''}</h1>
     <${Tabs} label="O que olhar" options=${[[`${base}cobertura`, 'Um lote'], [`${base}cobertura/tamanho`, 'Todos, por tamanho']]} value=${`${base}cobertura${bySize ? '/tamanho' : ''}`} />
     <${Load} from=${lots}>${(all) => !all.length ? html`<p class="muted">Gere um lote para ver a cobertura.</p>` : bySize ? html`<${BySize} base=${base} lots=${all} />` : html`<${OneLot} base=${base} lots=${all} picked=${route[0]} />`}<//>
   </div>`;

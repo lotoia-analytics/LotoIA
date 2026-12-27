@@ -1,4 +1,4 @@
-"""Leituras da LotoTurbo para a tela. Nada aqui lê os lotes ou os prêmios da Caixa."""
+"""Leituras da Lotofácil Turbo para a tela. Nada aqui lê os lotes ou os prêmios da Caixa."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ CHECKED_SHOWN = 3
 def _history(db_path: Path, _version: tuple[int, int]) -> ContestHistory:
     draws = load_results(db_path)
     if not draws:
-        raise queries.NotFound("Nenhum resultado da LotoTurbo ainda.")
+        raise queries.NotFound("Nenhum resultado da Lotofácil Turbo ainda.")
     return ContestHistory.build(
         [
             HistoryDraw(
@@ -128,7 +128,7 @@ def lots_view() -> list[dict[str, Any]]:
 def _lot(lot_id: int) -> Lot:
     found = load_lots(queries.DB, lot_id=lot_id)
     if not found:
-        raise queries.NotFound(f"O lote {lot_id} da LotoTurbo não existe.")
+        raise queries.NotFound(f"O lote {lot_id} da Lotofácil Turbo não existe.")
     return found[0]
 
 

@@ -203,7 +203,7 @@ def create_lot(
     if not 1 <= quantity <= MAX_CARDS:
         raise TurboError(f"Escolha de 1 a {MAX_CARDS} cartões.")
     if card_size not in PRIZE_PER_REAL:
-        raise TurboError(f"A LotoTurbo aceita de {CARD_SIZES[0]} a {CARD_SIZES[-1]} dezenas.")
+        raise TurboError(f"A Lotofácil Turbo aceita de {CARD_SIZES[0]} a {CARD_SIZES[-1]} dezenas.")
     if not 1 <= draws <= MAX_DRAWS_PER_LOT:
         raise TurboError(f"Escolha de 1 a {MAX_DRAWS_PER_LOT} sorteios.")
 
@@ -218,7 +218,7 @@ def create_lot(
     history = load_results(db_path)
     if len(history) < MIN_DRAWS:
         raise TurboError(
-            f"Faltam resultados da LotoTurbo: há {len(history)} e são precisos {MIN_DRAWS}. "
+            f"Faltam resultados da Lotofácil Turbo: há {len(history)} e são precisos {MIN_DRAWS}. "
             "Abra a página ao vivo no Chrome com a extensão."
         )
     memory = learn_official_patterns(
@@ -241,7 +241,7 @@ def create_lot(
 def load_lots(
     db_path: Path = DEFAULT_DATABASE_PATH, *, lot_id: int | None = None
 ) -> list[Lot]:
-    """Lotes da LotoTurbo, do mais novo ao mais antigo."""
+    """Lotes da Lotofácil Turbo, do mais novo ao mais antigo."""
     with get_session(db_path) as session:
         rows = session.query(TurboLot).order_by(TurboLot.id.desc())
         if lot_id is not None:

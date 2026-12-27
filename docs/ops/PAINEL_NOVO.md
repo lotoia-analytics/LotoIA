@@ -54,9 +54,9 @@ linha (`01 05 10 ...`). "Copiar lote" leva todos os cartões, também os já jog
 O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a Caixa
 mudar o preço, mude ali: o que já foi marcado guarda o valor antigo.
 
-## LotoTurbo
+## Lotofácil Turbo
 
-A LotoTurbo (Lotofácil Turbo, da Lotobanca) tem tela, lotes e regras próprios, em
+A Lotofácil Turbo (da Lotobanca) tem tela, lotes e regras próprios, em
 `#/turbo`, nas tabelas `turbo_draws` e `turbo_lots`, criadas quando o serviço sobe. Nada
 dela entra nos lotes, na conferência ou nos prêmios da Caixa (ADR 055).
 

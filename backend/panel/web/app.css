@@ -124,7 +124,7 @@ a.lottery:not(.on):hover { background: var(--raised); }
 .door { padding: 16px; border-radius: 14px; background: var(--raised); color: inherit; text-decoration: none; }
 .door:hover { background: var(--line); }
 
-/* LotoTurbo */
+/* Lotofácil Turbo */
 .where { margin: 0 6px 12px; padding: 12px 14px; border-radius: 12px; background: #6d28d9; color: #fff; }
 .where a { color: #fff; font-size: 14px; }
 .countdown { font-size: clamp(48px, 9vw, 76px); line-height: 1; font-weight: 800; letter-spacing: -.04em; }

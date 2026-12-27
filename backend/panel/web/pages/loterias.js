@@ -1,4 +1,4 @@
-// A fileira de loterias no topo: Lotofácil da Caixa e LotoTurbo, cada uma com a sua tela.
+// A fileira de loterias no topo: Lotofácil da Caixa e Lotofácil Turbo, cada uma com a sua tela.
 import { html, useEffect, useRef, useState } from '../vendor/htm-preact.js';
 
 const COMING_SOON = [['Mega-Sena', '#209869'], ['Quina', '#5b4bd6'], ['Lotomania', '#f78100'], ['Dupla Sena', '#d0384d'], ['Timemania', '#00a54f'], ['Dia de Sorte', '#cb852b'], ['Super Sete', '#a8cf45'], ['+Milionária', '#6166c9']];
@@ -49,7 +49,7 @@ export function Lotteries({ active, caixa, turbo, reload }) {
       <p class="small">Sorteio ${when(draw, now)}. ${closed ? 'Apostas encerradas' : `Apostas até ${when(close, now)}`}.</p>
     </a>
     <a class="lottery turbo ${active === 'turbo' ? 'on' : ''}" href="#/turbo" aria-current=${active === 'turbo' ? 'page' : 'false'}>
-      <p style="font-weight: 700">LotoTurbo</p>
+      <p style="font-weight: 700">Lotofácil Turbo</p>
       ${next && html`<p style="font-size: 20px; font-weight: 800">${new Date(next.at) - now < 60000 ? 'Menos de 1 min' : `Faltam ${timeLeft(new Date(next.at), now)}`}</p>
         <p class="small">Para apostar no sorteio das ${clock(new Date(next.at))}.</p>`}
     </a>
