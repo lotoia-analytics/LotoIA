@@ -121,12 +121,12 @@ export function Result({ subtitle, prized, value, drawn, showLot }) {
 
 export const LotResult = ({ lot }) => html`<${Result} key=${lot.id} subtitle="Concurso ${lot.contest}, lote ${lot.id} com ${cards(lot.cards)} de ${lot.size} dezenas" prized=${lot.prized_cards} value=${lot.value} drawn=${lot.drawn} />`;
 
-export const cycleText = ({ missing, last }) => {
-  if (!missing.length) return `Ciclo fechado no concurso ${last}`;
+export const cycleText = ({ missing, last }, noun = 'concurso') => {
+  if (!missing.length) return `Ciclo fechado no ${noun} ${last}`;
   return `${missing.length === 1 ? 'Falta 1 dezena' : `Faltam ${missing.length} dezenas`} para fechar o ciclo: ${missing.map(two).join(', ')}`;
 };
-export const cycleNote = ({ missing, first, length, mean, longest }) => [
-  missing.length ? `Ciclo aberto no concurso ${first}, há ${plural(length, 'concurso', 'concursos')}.` : 'O próximo concurso abre outro ciclo.',
+export const cycleNote = ({ missing, first, length, mean, longest }, noun = 'concurso') => [
+  missing.length ? `Ciclo aberto no ${noun} ${first}, há ${plural(length, noun, `${noun}s`)}.` : `O próximo ${noun} abre outro ciclo.`,
   'Um ciclo fecha quando as 25 dezenas já saíram.',
-  mean && `Em média leva ${dec(mean)} concursos; o mais longo levou ${longest}.`,
+  mean && `Em média leva ${dec(mean)} ${noun}s; o mais longo levou ${longest}.`,
 ].filter(Boolean).join(' ');

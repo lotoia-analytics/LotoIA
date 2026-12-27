@@ -150,3 +150,48 @@ def test_screen_orders_the_next_draw(client: TestClient) -> None:  # noqa: F811
 def test_tables_are_created_once(db_path: Path) -> None:
     turbo.ensure_turbo_tables(db_path)
     turbo.ensure_turbo_tables(db_path)
+
+
+@pytest.mark.usefixtures("history")
+def test_queries_read_only_the_turbo(client: TestClient) -> None:  # noqa: F811
+    client.post("/api/login", json=LOGIN)
+    latest = client.get("/api/turbo/contests/latest").json()
+    assert (latest["contest"], latest["last"], latest["date"]) == (PAST, PAST, "25/12/2026 às 09h")
+    assert latest["checks"][0]["label"] == "Dezenas repetidas do sorteio anterior"
+    missing = client.get("/api/turbo/contests/999")
+    assert (missing.status_code, missing.json()["detail"]) == (404, "O sorteio 999 não está no banco.")
+    assert len(client.get("/api/turbo/contests/recent?window=10").json()) == 10
+    assert client.get("/api/turbo/numbers?window=0").json()["window"] == PAST
+    assert len(client.get("/api/turbo/moves?window=20").json()["draws"]) == 20
+    assert client.get("/api/turbo/patterns?key=soma").json()["rows"]
+    card = client.post("/api/turbo/card", json={"numbers": list(range(1, 18))}).json()
+    assert list(card["past_hits"]) == ["15"] and round(1 / card["chance"]) == 24035
+    assert client.post("/api/turbo/card", json={"numbers": list(range(1, 17))}).status_code == 422
+
+
+@pytest.mark.usefixtures("history")
+def test_a_new_result_enters_the_queries(client: TestClient, db_path: Path) -> None:  # noqa: F811
+    client.post("/api/login", json=LOGIN)
+    assert client.get("/api/turbo/contests/latest").json()["contest"] == PAST
+    save_draws([Draw(PAST + 1, NOON + HOUR, NUMBERS)], db_path)
+    assert client.get("/api/turbo/contests/latest").json()["contest"] == PAST + 1
+
+
+@pytest.mark.usefixtures("history")
+def test_coverage_ignores_the_result_of_the_lot(client: TestClient, db_path: Path) -> None:  # noqa: F811
+    lot_id = turbo.create_lot(quantity=6, card_size=18, seed=1, now=NOON, db_path=db_path)
+    client.post("/api/login", json=LOGIN)
+    url = f"/api/turbo/coverage/lot/{lot_id}"
+    before = client.get(url).json()
+    assert (before["cards"], before["inside_all"]) == (6, 6)
+    save_draws([Draw(PAST + 1, NOON + HOUR, NUMBERS)], db_path)
+    assert client.get(url).json() == before
+    assert client.get("/api/turbo/coverage/size/18").json()["lots"] == 1
+    assert client.get("/api/turbo/coverage/size/22").status_code == 404
+    assert client.get("/api/turbo/coverage/lot/99").status_code == 404
+
+
+def test_queries_without_results_say_so(client: TestClient) -> None:  # noqa: F811
+    client.post("/api/login", json=LOGIN)
+    empty = client.get("/api/turbo/contests/latest")
+    assert (empty.status_code, empty.json()["detail"]) == (404, "Nenhum resultado da LotoTurbo ainda.")

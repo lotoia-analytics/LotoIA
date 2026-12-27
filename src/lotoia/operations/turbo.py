@@ -14,8 +14,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import String, cast
+from sqlalchemy import String, cast, func
 from sqlalchemy.schema import CreateTable
+from sqlalchemy.sql.elements import ColumnElement
 
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -131,6 +132,21 @@ def _draw(row: TurboDraw) -> Draw:
     return Draw(row.number, _utc(row.scheduled_at), tuple(row.numbers))
 
 
+def _has_result() -> ColumnElement[bool]:
+    return cast(TurboDraw.numbers, String) != "[]"
+
+
+def results_version(db_path: Path = DEFAULT_DATABASE_PATH) -> tuple[int, int]:
+    """Quantos resultados há e o número do último; muda quando entra um novo."""
+    with get_session(db_path) as session:
+        count, last = (
+            session.query(func.count(TurboDraw.number), func.max(TurboDraw.number))
+            .filter(_has_result())
+            .one()
+        )
+    return int(count), int(last or 0)
+
+
 def load_results(
     db_path: Path = DEFAULT_DATABASE_PATH,
     *,
@@ -139,7 +155,7 @@ def load_results(
 ) -> list[Draw]:
     """Sorteios já realizados, do mais novo ao mais antigo."""
     with get_session(db_path) as session:
-        rows = session.query(TurboDraw).filter(cast(TurboDraw.numbers, String) != "[]")
+        rows = session.query(TurboDraw).filter(_has_result())
         if since is not None:
             rows = rows.filter(TurboDraw.scheduled_at >= _utc(since))
         return [_draw(row) for row in rows.order_by(TurboDraw.number.desc()).limit(limit)]

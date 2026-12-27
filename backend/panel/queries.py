@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
@@ -83,11 +84,28 @@ def memory(before: int | None = None) -> OfficialPatternMemory:
     return _memory(_history_version(), before)
 
 
-def _check_rows(checks: Sequence[PatternCheck]) -> list[dict[str, Any]]:
+@dataclass(frozen=True)
+class Lottery:
+    """De onde saem as consultas: os concursos da Caixa ou os sorteios da LotoTurbo."""
+
+    history: Callable[[], ContestHistory]
+    memory: Callable[[], OfficialPatternMemory]
+    noun: str
+    prize_hits: int
+    smallest_card: int
+
+    def label(self, text: str) -> str:
+        return text.replace("concurso", self.noun)
+
+
+CAIXA = Lottery(history, memory, "concurso", PRIZE_HITS, DRAW_SIZE)
+
+
+def _check_rows(checks: Sequence[PatternCheck], lottery: Lottery) -> list[dict[str, Any]]:
     return [
         {
             "key": check.key,
-            "label": check.label,
+            "label": lottery.label(check.label),
             "value": check.value,
             "low": check.low,
             "high": check.high,
@@ -97,11 +115,11 @@ def _check_rows(checks: Sequence[PatternCheck]) -> list[dict[str, Any]]:
     ]
 
 
-def contest_view(contest: int | None = None) -> dict[str, Any]:
-    past = history()
+def contest_view(contest: int | None = None, lottery: Lottery = CAIXA) -> dict[str, Any]:
+    past = lottery.history()
     position = len(past.draws) - 1 if contest is None else past.position(contest)
     if position is None:
-        raise NotFound(f"O concurso {contest} não está no banco.")
+        raise NotFound(f"O {lottery.noun} {contest} não está no banco.")
     draw = past.draws[position]
     return {
         "contest": draw.contest,
@@ -109,19 +127,19 @@ def contest_view(contest: int | None = None) -> dict[str, Any]:
         "numbers": sorted(draw.numbers),
         "first": past.draws[0].contest,
         "last": past.draws[-1].contest,
-        "checks": _check_rows(past.scoreboard(position, memory())),
+        "checks": _check_rows(past.scoreboard(position, lottery.memory()), lottery),
     }
 
 
-def recent_view(window: int) -> list[dict[str, Any]]:
-    past, bands = history(), memory()
+def recent_view(window: int, lottery: Lottery = CAIXA) -> list[dict[str, Any]]:
+    past, bands = lottery.history(), lottery.memory()
     positions = range(max(0, len(past.draws) - window), len(past.draws))
     return [
         {
             "contest": past.draws[p].contest,
             "date": past.draws[p].date,
             "numbers": sorted(past.draws[p].numbers),
-            "checks": _check_rows(past.scoreboard(p, bands)),
+            "checks": _check_rows(past.scoreboard(p, bands), lottery),
         }
         for p in reversed(positions)
     ]
@@ -147,8 +165,8 @@ def _window(past: ContestHistory, window: int) -> int:
     return min(window, len(past.draws)) or len(past.draws)
 
 
-def numbers_view(window: int) -> dict[str, Any]:
-    past = history()
+def numbers_view(window: int, lottery: Lottery = CAIXA) -> dict[str, Any]:
+    past = lottery.history()
     window = _window(past, window)
     return {"window": window, "numbers": _number_rows(past, window)}
 
@@ -167,8 +185,8 @@ def _cycle(past: ContestHistory) -> dict[str, Any]:
     }
 
 
-def moves_view(window: int) -> dict[str, Any]:
-    past = history()
+def moves_view(window: int, lottery: Lottery = CAIXA) -> dict[str, Any]:
+    past = lottery.history()
     window = _window(past, window)
     closed = {c.last_contest: c.length for c in past.cycles if not c.missing}
     return {
@@ -185,14 +203,14 @@ def moves_view(window: int) -> dict[str, Any]:
     }
 
 
-def patterns_view(key: str, window: int) -> dict[str, Any]:
+def patterns_view(key: str, window: int, lottery: Lottery = CAIXA) -> dict[str, Any]:
     if key not in QUERY_LABELS:
         raise NotFound("Padrão desconhecido.")
-    past = history()
+    past = lottery.history()
     window = _window(past, window)
     return {
         "window": window,
-        "options": [{"key": k, "label": label} for k, label in QUERY_LABELS.items()],
+        "options": [{"key": k, "label": lottery.label(label)} for k, label in QUERY_LABELS.items()],
         "rows": [
             {
                 "value": row.value,
@@ -207,15 +225,18 @@ def patterns_view(key: str, window: int) -> dict[str, Any]:
     }
 
 
-def card_view(numbers: Sequence[int]) -> dict[str, Any]:
-    past = history()
-    reading = past.read_card(parse_card(" ".join(map(str, numbers))), memory())
+def card_view(numbers: Sequence[int], lottery: Lottery = CAIXA) -> dict[str, Any]:
+    past = lottery.history()
+    card = parse_card(" ".join(map(str, numbers)))
+    if len(card) < lottery.smallest_card:
+        raise ValueError(f"O cartão precisa de {lottery.smallest_card} dezenas ou mais.")
+    reading = past.read_card(card, lottery.memory())
     return {
         "numbers": list(reading.numbers),
-        "checks": _check_rows(reading.checks),
-        "chance": reading.prize_chance,
+        "checks": _check_rows(reading.checks, lottery),
+        "chance": chance_prize_share(len(card), lottery.prize_hits),
         "contests": len(past.draws),
-        "past_hits": reading.past_hits,
+        "past_hits": {h: n for h, n in reading.past_hits.items() if h >= lottery.prize_hits},
     }
 
 
@@ -353,7 +374,13 @@ def lot_view(lot_id: int) -> dict[str, Any]:
 # --- Cobertura -----------------------------------------------------------------
 
 
-def _report(bands: OfficialPatternMemory, cards: list[tuple[int, ...]], *, repeats: bool) -> dict[str, Any]:
+def coverage_report(
+    bands: OfficialPatternMemory,
+    cards: list[tuple[int, ...]],
+    *,
+    repeats: bool,
+    lottery: Lottery = CAIXA,
+) -> dict[str, Any]:
     report = build_lot_report(bands, cards, include_repeats=repeats)
     return {
         "size": report.card_size,
@@ -365,7 +392,7 @@ def _report(bands: OfficialPatternMemory, cards: list[tuple[int, ...]], *, repea
         "counts": report.number_counts,
         "patterns": [
             {
-                "label": p.label,
+                "label": lottery.label(p.label),
                 "low": p.low,
                 "high": p.high,
                 "lowest": p.lowest,
@@ -380,7 +407,7 @@ def _report(bands: OfficialPatternMemory, cards: list[tuple[int, ...]], *, repea
 def lot_coverage(lot_id: int) -> dict[str, Any]:
     lot = _lot(lot_id)
     # Só os concursos anteriores ao do lote: o resultado dele não entra na leitura.
-    return _report(memory(lot.target_contest), list(lot.cards), repeats=True)
+    return coverage_report(memory(lot.target_contest), list(lot.cards), repeats=True)
 
 
 def size_coverage(size: int, spread: bool) -> dict[str, Any]:
@@ -392,7 +419,7 @@ def size_coverage(size: int, spread: bool) -> dict[str, Any]:
     if not lots:
         raise NotFound("Nenhum lote com esse tamanho.")
     cards = [card for lot in lots for card in lot.cards]
-    return {**_report(memory(), cards, repeats=False), "lots": len(lots)}
+    return {**coverage_report(memory(), cards, repeats=False), "lots": len(lots)}
 
 
 # --- Início --------------------------------------------------------------------

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from functools import lru_cache
 from math import comb
+from pathlib import Path
 from typing import Any
 
 from backend.panel import queries
+from lotoia.clients.draw_schedule import SAO_PAULO
 from lotoia.models.draw import Draw as HistoryDraw
 from lotoia.operations.turbo import (
     CARD_SIZES,
@@ -22,12 +25,57 @@ from lotoia.operations.turbo import (
     load_lots,
     load_results,
     next_slots,
+    results_version,
 )
 from lotoia.statistics.contest_queries import ContestHistory
-from lotoia.statistics.official_pattern_memory import DRAW_SIZE, TOTAL_NUMBERS
+from lotoia.statistics.official_pattern_memory import (
+    DRAW_SIZE,
+    TOTAL_NUMBERS,
+    OfficialPatternMemory,
+    learn_official_patterns,
+)
 
 WAITING_SHOWN = 5
 CHECKED_SHOWN = 3
+
+
+# --- Histórico para as consultas -------------------------------------------------
+
+
+@lru_cache(maxsize=1)
+def _history(db_path: Path, _version: tuple[int, int]) -> ContestHistory:
+    draws = load_results(db_path)
+    if not draws:
+        raise queries.NotFound("Nenhum resultado da LotoTurbo ainda.")
+    return ContestHistory.build(
+        [
+            HistoryDraw(
+                contest=draw.number,
+                date=f"{draw.scheduled_at.astimezone(SAO_PAULO):%d/%m/%Y às %Hh}",
+                numbers=list(draw.numbers),
+            )
+            for draw in draws
+        ]
+    )
+
+
+@lru_cache(maxsize=32)
+def _memory(db_path: Path, version: tuple[int, int], before: int | None) -> OfficialPatternMemory:
+    return learn_official_patterns(_history(db_path, version).draws, before_contest=before)
+
+
+def history() -> ContestHistory:
+    return _history(queries.DB, results_version(queries.DB))
+
+
+def memory(before: int | None = None) -> OfficialPatternMemory:
+    return _memory(queries.DB, results_version(queries.DB), before)
+
+
+TURBO = queries.Lottery(history, memory, "sorteio", PRIZE_HITS, CARD_SIZES[0])
+
+
+# --- Telas -----------------------------------------------------------------------
 
 
 def _draw_row(draw: Draw) -> dict[str, Any]:
@@ -56,6 +104,7 @@ def _lot_row(lot: Lot, results: Mapping[datetime, Draw]) -> dict[str, Any]:
         "date": lot.created_at.isoformat(),
         "size": lot.card_size,
         "cards": len(lot.cards),
+        "spread": True,  # Todos saem do gerador atual (ADR 052).
         "first": lot.draw_times[0].isoformat(),
         "last": lot.draw_times[-1].isoformat(),
         "draws": len(checked),
@@ -76,11 +125,16 @@ def lots_view() -> list[dict[str, Any]]:
     return [_lot_row(lot, results) for lot in lots]
 
 
-def lot_view(lot_id: int) -> dict[str, Any]:
+def _lot(lot_id: int) -> Lot:
     found = load_lots(queries.DB, lot_id=lot_id)
     if not found:
         raise queries.NotFound(f"O lote {lot_id} da LotoTurbo não existe.")
-    [lot], results = found, _results_for(found)
+    return found[0]
+
+
+def lot_view(lot_id: int) -> dict[str, Any]:
+    lot = _lot(lot_id)
+    results = _results_for([lot])
     return {
         **_lot_row(lot, results),
         "all_cards": [list(card) for card in lot.cards],
@@ -94,6 +148,23 @@ def lot_view(lot_id: int) -> dict[str, Any]:
             for at, draw, hits in check_lot(lot, results)
         ],
     }
+
+
+def lot_coverage(lot_id: int) -> dict[str, Any]:
+    lot = _lot(lot_id)
+    # Só os sorteios anteriores ao primeiro do lote: o resultado dele não entra na leitura.
+    from_first = load_results(queries.DB, since=lot.draw_times[0])
+    before = from_first[-1].number if from_first else None
+    return queries.coverage_report(memory(before), list(lot.cards), repeats=True, lottery=TURBO)
+
+
+def size_coverage(size: int) -> dict[str, Any]:
+    lots = [lot for lot in load_lots(queries.DB) if lot.card_size == size]
+    if not lots:
+        raise queries.NotFound("Nenhum lote com esse tamanho.")
+    cards = [card for lot in lots for card in lot.cards]
+    report = queries.coverage_report(memory(), cards, repeats=False, lottery=TURBO)
+    return {**report, "lots": len(lots)}
 
 
 def _missing(latest: Draw | None, now: datetime) -> int:
@@ -138,15 +209,13 @@ def home_view() -> dict[str, Any]:
 
 
 def draws_view(window: int) -> dict[str, Any]:
-    results = load_results(queries.DB)
+    results = load_results(queries.DB, limit=window)
     if not results:
         return {"draws": [], "numbers": [], "stored": 0}
-    past = ContestHistory.build(
-        [HistoryDraw(contest=draw.number, numbers=list(draw.numbers)) for draw in results]
-    )
+    past = history()
     return {
-        "stored": len(results),
-        "draws": [_draw_row(draw) for draw in results[:window]],
+        "stored": len(past.draws),
+        "draws": [_draw_row(draw) for draw in results],
         "numbers": [
             {"number": row.number, "count": row.count, "share": row.share, "delay": row.delay}
             for row in past.number_stats(window)

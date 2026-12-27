@@ -147,39 +147,43 @@ def sync() -> dict[str, Any]:
     return {"latest": after, "new": max(0, after - before), "checked": check_ready_lots()}
 
 
-@api.get("/contests/recent")
-def recent(window: Annotated[int, Query(ge=1, le=300)] = 20) -> list[dict[str, Any]]:
-    return queries.recent_view(window)
+def query_routes(lottery: queries.Lottery) -> APIRouter:
+    """As mesmas consultas para os concursos da Caixa e para os sorteios da LotoTurbo."""
+    routes = APIRouter()
+
+    @routes.get("/contests/recent")
+    def recent(window: Annotated[int, Query(ge=1, le=300)] = 20) -> list[dict[str, Any]]:
+        return queries.recent_view(window, lottery)
+
+    @routes.get("/contests/latest")
+    def latest_contest() -> dict[str, Any]:
+        return queries.contest_view(None, lottery)
+
+    @routes.get("/contests/{contest}")
+    def contest(contest: int) -> dict[str, Any]:
+        return queries.contest_view(contest, lottery)
+
+    @routes.get("/numbers")
+    def numbers(window: Window = 50) -> dict[str, Any]:
+        return queries.numbers_view(window, lottery)
+
+    @routes.get("/moves")
+    def moves(window: Annotated[int, Query(ge=1, le=300)] = 20) -> dict[str, Any]:
+        return queries.moves_view(window, lottery)
+
+    @routes.get("/patterns")
+    def patterns(key: str, window: Window = 100) -> dict[str, Any]:
+        return queries.patterns_view(key, window, lottery)
+
+    @routes.post("/card")
+    def card(body: Card) -> dict[str, Any]:
+        return queries.card_view(body.numbers, lottery)
+
+    return routes
 
 
-@api.get("/contests/latest")
-def latest_contest() -> dict[str, Any]:
-    return queries.contest_view()
-
-
-@api.get("/contests/{contest}")
-def contest(contest: int) -> dict[str, Any]:
-    return queries.contest_view(contest)
-
-
-@api.get("/numbers")
-def numbers(window: Window = 50) -> dict[str, Any]:
-    return queries.numbers_view(window)
-
-
-@api.get("/moves")
-def moves(window: Annotated[int, Query(ge=1, le=300)] = 20) -> dict[str, Any]:
-    return queries.moves_view(window)
-
-
-@api.get("/patterns")
-def patterns(key: str, window: Window = 100) -> dict[str, Any]:
-    return queries.patterns_view(key, window)
-
-
-@api.post("/card")
-def card(body: Card) -> dict[str, Any]:
-    return queries.card_view(body.numbers)
+api.include_router(query_routes(queries.CAIXA))
+api.include_router(query_routes(turbo_queries.TURBO), prefix="/turbo")
 
 
 @api.get("/coverage/lot/{lot_id}")
@@ -229,6 +233,16 @@ def new_turbo_lot(order: NewTurboLot) -> dict[str, Any]:
 @api.get("/turbo/lots/{lot_id}")
 def turbo_lot(lot_id: int) -> dict[str, Any]:
     return turbo_queries.lot_view(lot_id)
+
+
+@api.get("/turbo/coverage/lot/{lot_id}")
+def turbo_lot_coverage(lot_id: int) -> dict[str, Any]:
+    return turbo_queries.lot_coverage(lot_id)
+
+
+@api.get("/turbo/coverage/size/{size}")
+def turbo_size_coverage(size: int) -> dict[str, Any]:
+    return turbo_queries.size_coverage(size)
 
 
 @asynccontextmanager
