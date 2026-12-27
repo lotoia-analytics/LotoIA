@@ -74,6 +74,28 @@ separadas.
 - Na Turbo, marca-se o lote inteiro, com o valor por cartão, em `turbo_bets`, tabela
   criada quando o serviço sobe.
 
+## Bolões
+
+O menu "Bolões" organiza bolões entre conhecidos do dono. Ele registra as apostas no app da
+Caixa, no próprio nome, e acerta o dinheiro com o grupo. O painel não vende cotas nem recebe
+pagamento.
+
+- Cada bolão usa um lote inteiro da Caixa, e um lote só entra em um bolão. O dinheiro dele
+  fica fora de "Gastos".
+- Vão para o grupo só os cartões marcados com "Já joguei" na hora do envio. Eles e o custo
+  ficam gravados em `pools`; marcar ou desmarcar depois não muda o bolão.
+- Abaixo do mínimo de cotas, ou depois do sorteio, o envio é recusado. As cotas livres ficam
+  com o organizador.
+- O painel não tem acesso ao WhatsApp: grava o pedido, e o serviço do bot (`backend.main`)
+  envia em até meio minuto (`src/lotoia/clients/pool_sender.py`). **Os dois serviços precisam
+  estar na mesma versão.** O resultado sai sozinho depois da conferência; com prêmio sem
+  valor publicado, espera até uma hora.
+- Depois de cinco falhas, o envio daquela pessoa para até o "Tentar de novo". Trocar o número
+  manda as mensagens de novo.
+- O bot não responde aos participantes que citam a Lotofácil, para não entrar na conversa com
+  o dono. "TESTE LotoIA" e "ASSINAR" continuam valendo.
+- As tabelas `pools` e `pool_members` são criadas quando o serviço sobe.
+
 ## Lotofácil Turbo
 
 A Lotofácil Turbo (da Lotobanca) tem tela, lotes e regras próprios, em

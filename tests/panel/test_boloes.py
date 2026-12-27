@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -11,8 +12,10 @@ from fastapi.testclient import TestClient
 from lotoia.clients.pool_sender import send_pool_messages
 from lotoia.clients.whatsapp_service import process_whatsapp_webhook
 from lotoia.database.contest_repository import ContestRepository
+from lotoia.database.database import LotofacilOfficialHistory, get_session
 from lotoia.operations.lot_checking import check_lot
 from lotoia.operations.lot_creation import create_lot
+from lotoia.operations import pools
 from lotoia.operations.pools import (
     MAX_FAILURES,
     PoolError,
@@ -41,11 +44,17 @@ class _WhatsApp:
         return True
 
 
+@pytest.fixture(autouse=True)
+def before_the_draw(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sem isto, os testes mudariam de resultado na hora do sorteio de verdade."""
+    monkeypatch.setattr(pools, "next_contest", lambda _: (NEXT, None))
+
+
 @pytest.fixture
 def pool(client: TestClient, db_path: Path) -> str:  # noqa: F811
     lot = create_lot(quantity=4, card_size=15, seed=2, db_path=db_path).lot_id
     client.post("/api/login", json=LOGIN)
-    created = client.post("/api/pools", json={"name": " Família ", "lot": lot, "quotas": 3, "min_quotas": 2}).json()
+    created = client.post("/api/pools", json={"name": " Bolão  Família ", "lot": lot, "quotas": 3, "min_quotas": 2}).json()
     assert (created["name"], created["cost"], created["price"]) == ("Família", 14.0, 4.67)
     return f"/api/pools/{created['id']}"
 
@@ -97,7 +106,7 @@ def test_quotas_have_a_limit_and_an_owner(client: TestClient, pool: str) -> None
     assert "mínimo é de 2" in client.post(f"{pool}/send", json={}).json()["detail"]
     view = client.post(f"{pool}/members", json=BIA).json()
     assert (view["taken"], view["missing"]) == (3, 14.01)
-    assert "cartões apostados" in client.post(f"{pool}/send", json={}).json()["detail"]
+    assert "registrou no app" in client.post(f"{pool}/send", json={}).json()["detail"]
 
     ana = view["members"][0]["id"]
     assert client.post(f"{pool}/members/{ana}", json={**ANA, "quotas": 2}).status_code == 422
@@ -112,8 +121,53 @@ def test_free_quotas_stay_with_the_organizer(client: TestClient, pool: str, db_p
     assert (closed["closed"], closed["taken"], closed["price"]) == (True, 2, 4.67)
     whatsapp = _WhatsApp()
     _send(db_path, whatsapp)
-    assert "2 de 3*" in whatsapp.sent[0][1]
+    assert "2 de 3*" in whatsapp.sent[0][1] and "• Organizador: 1 cota" in whatsapp.sent[0][1]
+    history = {person["name"]: person for person in client.get("/api/pools").json()["history"]}
+    assert (history["Bia"]["spent"], history["Cotas livres, suas"]["spent"]) == (9.34, 4.67)
     assert client.post(f"{pool}/members", json=ANA).status_code == 422
+
+
+def test_only_the_registered_cards_count(client: TestClient, pool: str, db_path: Path) -> None:  # noqa: F811
+    client.post(f"{pool}/members", json=BIA)
+    lot = client.get(f"/api/lots/{client.get(pool).json()['lot']}").json()
+    for card in (2, 4):
+        client.post(f"/api/lots/{lot['id']}/bets", json={"card": card, "placed": True})
+    closed = client.post(f"{pool}/send", json={}).json()
+    assert (closed["cards"], closed["cost"], closed["price"]) == (2, 7.0, 2.34)
+    # Marcar outro cartão depois não muda o que o grupo recebeu.
+    client.post(f"/api/lots/{lot['id']}/bets", json={"card": 1, "placed": True})
+    whatsapp = _WhatsApp()
+    _send(db_path, whatsapp)
+    sent = [" ".join(f"{n:02d}" for n in card) in whatsapp.sent[0][1] for card in lot["all_cards"]]
+    assert sent == [False, True, False, True]
+
+    # O cartão 1 faz 15 acertos, mas não era do bolão.
+    _draw(db_path, lot["all_cards"][0], {15: 1e6, 14: 100.0, 13: 35.0, 12: 14.0, 11: 7.0})
+    check_lot(lot["id"], db_path)
+    _send(db_path, whatsapp)
+    assert "Cartão 01" not in whatsapp.sent[1][1] and client.get(pool).json()["best"] < 15
+
+
+def test_nothing_is_sent_after_the_draw(
+    client: TestClient, pool: str, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    client.post(f"{pool}/members", json=BIA)
+    client.post(f"{pool}/placed", json={})
+    drawn = datetime.now(UTC) - timedelta(minutes=1)
+    monkeypatch.setattr(pools, "next_contest", lambda _: (NEXT, drawn))
+    refused = client.post(f"{pool}/send", json={})
+    assert refused.status_code == 422 and "já foi sorteado" in refused.json()["detail"]
+
+
+def test_showcase_reads_the_estimate(client: TestClient, pool: str, db_path: Path) -> None:  # noqa: F811
+    assert client.get("/api/pools").json()["next"]["estimate"] is None
+    with get_session(db_path) as session:
+        session.get(LotofacilOfficialHistory, LATEST).metadata_json = json.dumps(
+            {"valorEstimadoProximoConcurso": 1800000.0}
+        )
+        session.commit()
+    upcoming = client.get("/api/pools").json()["next"]
+    assert (upcoming["contest"], upcoming["estimate"]) == (NEXT, 1800000.0)
 
 
 def test_minimum_fits_the_pool(client: TestClient, db_path: Path) -> None:  # noqa: F811
@@ -135,7 +189,7 @@ def test_everyone_gets_the_bets_once_and_then_the_result(
     assert _send(db_path, whatsapp)["sent"] == 0
     assert [phone for phone, _ in whatsapp.sent] == ["5565999990001", "5565999990002"]
     message = whatsapp.sent[1][1]
-    assert "Oi, Bia!" in message and "2 de 3* (R$ 9,34)" in message
+    assert "Oi, Bia!" in message and "2 de 3*, R$ 9,34 (a pagar)" in message and "• Ana: 1 cota\n" in message
     for card in lot["all_cards"]:
         assert " ".join(f"{n:02d}" for n in card) in message
     assert client.post(f"{pool}/delete", json={}).status_code == 422

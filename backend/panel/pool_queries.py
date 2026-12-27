@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import json
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from backend.panel import queries
-from lotoia.clients.pool_sender import bets_text, pool_prize, result_text
+from lotoia.clients.pool_sender import bets_text, pool_prize, registered_hits, result_text
+from lotoia.database.database import LotofacilOfficialHistory, get_session
 from lotoia.operations.lot_cards import LotCards, LotCheck, load_latest_checks, load_lot_cards
 from lotoia.operations.placed_bets import bet_cost, load_placed_bets
 from lotoia.operations.pools import (
@@ -22,25 +24,76 @@ from lotoia.operations.pools import (
 
 
 def _cost(lot: LotCards, placed: Mapping[int, float]) -> float:
-    """O que já foi apostado vale pelo preço do dia; o resto, pelo de hoje."""
+    """Custo do lote inteiro: o que já foi apostado, pelo preço do dia; o resto, pelo de hoje."""
     price = bet_cost(lot.card_size) or 0
     return round(sum(placed.get(card, price) for card in range(1, len(lot.cards) + 1)), 2)
+
+
+def _registered(pool: PoolState, lot: LotCards) -> Sequence[int]:
+    return range(1, len(lot.cards) + 1) if pool.cards is None else pool.cards
+
+
+def _next_draw() -> dict[str, Any]:
+    """Data e prêmio estimado do próximo concurso, como a Caixa publicou no último resultado."""
+    upcoming = queries.next_draw()
+    contest = upcoming["contest"]
+    with get_session(queries.DB) as session:
+        latest = session.get(LotofacilOfficialHistory, contest - 1) if contest else None
+        text = latest.metadata_json if latest else None
+    try:
+        metadata = json.loads(text or "{}")
+        estimate = float(metadata.get("valorEstimadoProximoConcurso") or 0)
+    except (AttributeError, TypeError, ValueError):
+        estimate = 0
+    return {"contest": contest, "at": upcoming["draw_at"], "estimate": estimate or None}
+
+
+def _history(pools: Sequence[PoolState], rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Por pessoa, quanto gastou e quanto voltou nos bolões já enviados."""
+    people: dict[str, dict[str, Any]] = {}
+
+    def add(key: str, name: str, quotas: int, row: dict[str, Any]) -> None:
+        person = people.setdefault(
+            key, {"name": name, "pools": 0, "spent": 0.0, "back": 0.0, "waiting": 0, "unknown": 0}
+        )
+        person["pools"] += 1
+        person["spent"] = round(person["spent"] + row["price"] * quotas, 2)
+        if not row["checked"]:
+            person["waiting"] += 1
+        elif row["prize"] is None:
+            person["unknown"] += 1
+        else:
+            share = member_share(row["prize"], quotas, row["quotas"])
+            person["back"] = round(person["back"] + share, 2)
+
+    for pool, row in zip(pools, rows, strict=True):
+        if pool.closed_at is None:
+            continue
+        for member in pool.members:
+            add(member.phone, member.name, member.quotas, row)
+        if pool.taken < pool.quotas:
+            add("", "Cotas livres, suas", pool.quotas - pool.taken, row)
+    return sorted(people.values(), key=lambda person: person["name"].casefold())
 
 
 def _summary(
     pool: PoolState, lot: LotCards, check: LotCheck | None, placed: Mapping[int, float]
 ) -> dict[str, Any]:
-    cost = _cost(lot, placed)
+    # Antes de fechar, a conta é do lote inteiro; depois, só dos cartões registrados.
+    registered = _registered(pool, lot)
+    cost = _cost(lot, placed) if pool.cost is None else pool.cost
     price = quota_price(cost, pool.quotas)
-    won, prize = pool_prize(lot, check, queries.DB) if check else ([], None)
+    marked = round(sum(placed.values()), 2)
+    won, prize = pool_prize(lot, check, registered, queries.DB) if check else ([], None)
     return {
         "id": pool.pool_id,
         "name": pool.name,
         "lot": lot.lot_id,
         "contest": lot.target_contest,
-        "cards": len(lot.cards),
+        "cards": len(registered),
         "size": lot.card_size,
-        "placed": len(placed),
+        "placed": len(placed) if pool.cards is None else len(pool.cards),
+        "marked_price": quota_price(marked, pool.quotas),
         "cost": cost,
         "quotas": pool.quotas,
         "min_quotas": pool.min_quotas,
@@ -51,7 +104,7 @@ def _summary(
         "closed": pool.closed_at is not None,
         "checked": check is not None,
         "won": len(won),
-        "best": max(check.hits, default=0) if check else None,
+        "best": max(registered_hits(check, registered).values(), default=0) if check else None,
         "prize": prize,
     }
 
@@ -85,11 +138,14 @@ def pools_view() -> dict[str, Any]:
     ids = [pool.lot_id for pool in pools]
     lots = {lot.lot_id: lot for lot in load_lot_cards(queries.DB, lot_ids=ids)}
     checks, placed = load_latest_checks(queries.DB), load_placed_bets(queries.DB, lot_ids=ids)
+    rows = [
+        _summary(pool, lots[pool.lot_id], checks.get(pool.lot_id), placed.get(pool.lot_id, {}))
+        for pool in pools
+    ]
     return {
-        "pools": [
-            _summary(pool, lots[pool.lot_id], checks.get(pool.lot_id), placed.get(pool.lot_id, {}))
-            for pool in pools
-        ],
+        "pools": rows,
+        "history": _history(pools, rows),
+        "next": _next_draw(),
         "max_quotas": MAX_QUOTAS,
         "lots": [
             {
@@ -135,11 +191,17 @@ def pool_view(pool_id: int) -> dict[str, Any]:
     if pool.members:
         first = pool.members[0]
         if check:
-            won, prize = pool_prize(lot, check, queries.DB)
+            registered = _registered(pool, lot)
+            won, prize = pool_prize(lot, check, registered, queries.DB)
             drawn = queries.contest_view(check.contest)["numbers"]
-            message = result_text(pool, first, check, drawn, won, prize)
+            message = result_text(
+                pool, first, check.contest, drawn, summary["best"], won, prize
+            )
         else:
-            message = bets_text(pool, first, lot, summary["cost"])
+            # Com algum cartão já marcado, o exemplo é o que sairia agora.
+            shown = pool.cards or sorted(placed) or _registered(pool, lot)
+            cost = pool.cost or round(sum(placed.values()), 2) or summary["cost"]
+            message = bets_text(pool, first, lot, shown, cost)
     return {
         **summary,
         "drawn_already": check is None

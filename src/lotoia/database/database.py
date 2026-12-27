@@ -856,6 +856,9 @@ class Pool(Base):
     )
     # Quando o dono mandou enviar as apostas. Daí em diante as cotas não mudam.
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Os cartões registrados e o custo deles naquele momento: é o que o grupo recebeu.
+    cards: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    cost: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class PoolMember(Base):

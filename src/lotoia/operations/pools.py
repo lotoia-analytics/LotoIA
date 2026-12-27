@@ -1,6 +1,6 @@
 """Bolões entre conhecidos do dono: cotas, participantes e a parte de cada um.
 
-O painel não registra a aposta nem recebe dinheiro. Ele anota quem entrou e quem pagou, e o
+O dono registra as apostas no app da Caixa, no próprio nome, e acerta o dinheiro com o grupo. Ele anota quem entrou e quem pagou, e o
 serviço do WhatsApp envia as apostas e o resultado (`lotoia.clients.pool_sender`).
 """
 
@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateTable
 
+from lotoia.clients.draw_schedule import next_contest
 from lotoia.clients.phone_utils import mobile_with_ninth_digit, phone_lookup_candidates
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import (
@@ -60,6 +61,9 @@ class PoolState:
     quotas: int
     min_quotas: int
     closed_at: datetime | None
+    # Números dos cartões registrados e o custo deles; None enquanto o bolão não fecha.
+    cards: tuple[int, ...] | None
+    cost: float | None
     members: tuple[Member, ...]
 
     @property
@@ -118,6 +122,8 @@ def load_pools(
                 quotas=row.quotas,
                 min_quotas=row.min_quotas,
                 closed_at=row.closed_at,
+                cards=tuple(row.cards) if row.cards is not None else None,
+                cost=row.cost,
                 members=tuple(grouped.get(row.id, ())),
             )
             for row in pools
@@ -146,6 +152,12 @@ def is_pool_member(phone: str, db_path: Path = DEFAULT_DATABASE_PATH) -> bool:
 
 def _latest_contest(db_path: Path) -> int:
     return int(ContestRepository(db_path).get_official_history_max_contest() or 0)
+
+
+def _was_drawn(lot: LotCards, db_path: Path) -> bool:
+    """O sorteio já aconteceu, mesmo que o resultado ainda não tenha entrado no banco."""
+    contest, draw = next_contest(db_path)
+    return contest == lot.target_contest and draw is not None and datetime.now(UTC) >= draw
 
 
 def open_lots(db_path: Path = DEFAULT_DATABASE_PATH) -> list[LotCards]:
@@ -226,7 +238,8 @@ def _commit_member(session: Session) -> None:
 def create_pool(
     *, name: str, lot_id: int, quotas: int, min_quotas: int, db_path: Path = DEFAULT_DATABASE_PATH
 ) -> int:
-    name = _clean_name(name, "Dê um nome ao bolão.")
+    # A tela e a mensagem já dizem "Bolão" antes do nome.
+    name = _clean_name(re.sub(r"^\s*bol[aã]o\s+", "", name, flags=re.IGNORECASE), "Dê um nome ao bolão.")
     if not 1 <= quotas <= MAX_QUOTAS:
         raise PoolError(f"O bolão pode ter de 1 a {MAX_QUOTAS} cotas.")
     if not 1 <= min_quotas <= quotas:
@@ -302,7 +315,7 @@ def remove_member(pool_id: int, member_id: int, *, db_path: Path = DEFAULT_DATAB
 
 
 def close_pool(pool_id: int, *, db_path: Path = DEFAULT_DATABASE_PATH) -> None:
-    """Fecha as cotas e põe as apostas na fila de envio.
+    """Fecha as cotas e põe na fila de envio só os cartões marcados como registrados.
 
     As cotas sem dono ficam com o organizador: o preço e a parte dos outros não mudam.
     """
@@ -312,11 +325,12 @@ def close_pool(pool_id: int, *, db_path: Path = DEFAULT_DATABASE_PATH) -> None:
         if taken < pool.min_quotas:
             raise PoolError(f"O mínimo é de {pool.min_quotas} cotas com dono, e há {taken}.")
         [lot] = load_lot_cards(db_path, lot_ids=[pool.generation_event_id])
-        if (lot.target_contest or 0) <= _latest_contest(db_path):
-            raise PoolError(f"O concurso {lot.target_contest} já saiu.")
+        if (lot.target_contest or 0) <= _latest_contest(db_path) or _was_drawn(lot, db_path):
+            raise PoolError(f"O concurso {lot.target_contest} já foi sorteado.")
         placed = load_placed_bets(db_path, lot_ids=[lot.lot_id]).get(lot.lot_id, {})
-        if len(placed) != len(lot.cards):
-            raise PoolError(f"Marque os cartões apostados: {len(placed)} de {len(lot.cards)}.")
+        if not placed:
+            raise PoolError("Marque os cartões que você registrou no app da Caixa.")
+        pool.cards, pool.cost = sorted(placed), round(sum(placed.values()), 2)
         pool.closed_at = datetime.now(UTC)
         session.commit()
 

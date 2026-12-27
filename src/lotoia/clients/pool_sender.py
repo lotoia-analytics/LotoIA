@@ -34,7 +34,6 @@ from lotoia.operations.pools import (
     member_share,
     quota_price,
 )
-from lotoia.operations.placed_bets import load_placed_bets
 from lotoia.statistics.prize_value import card_prize, format_brl, total_prize
 
 logger = logging.getLogger(__name__)
@@ -49,51 +48,76 @@ def _quotas(member: Member, pool: PoolState) -> str:
     return f"{member.quotas} de {pool.quotas}"
 
 
+def _quota_count(quotas: int) -> str:
+    return "1 cota" if quotas == 1 else f"{quotas} cotas"
+
+
 def _numbers(numbers: Sequence[int]) -> str:
     return " ".join(f"{number:02d}" for number in numbers)
 
 
-def bets_text(pool: PoolState, member: Member, lot: LotCards, cost: float) -> str:
-    count = "este é o cartão" if len(lot.cards) == 1 else f"estes são os {len(lot.cards)} cartões"
-    paid = quota_price(cost, pool.quotas) * member.quotas
+def bets_text(
+    pool: PoolState, member: Member, lot: LotCards, registered: Sequence[int], cost: float
+) -> str:
+    count = len(registered)
+    count_text = "este é o cartão registrado" if count == 1 else f"estes são os {count} cartões registrados"
+    due = format_brl(quota_price(cost, pool.quotas) * member.quotas)
+    free = pool.quotas - pool.taken
     return "\n".join(
         [
             f"🍀 *Bolão {pool.name}: apostas feitas!*",
             "",
-            f"Oi, {member.name}! No concurso {lot.target_contest} da Lotofácil, {count}:",
+            f"Oi, {member.name}! No concurso {lot.target_contest} da Lotofácil, {count_text}:",
             "",
-            *(f"{index:02d}) {_numbers(card)}" for index, card in enumerate(lot.cards, start=1)),
+            *(f"{card:02d}) {_numbers(lot.cards[card - 1])}" for card in registered),
             "",
-            f"Suas cotas: *{_quotas(member, pool)}* ({format_brl(paid)})",
-            "Quando sair o resultado, você recebe aqui os acertos e a sua parte. Boa sorte!",
+            f"Suas cotas: *{_quotas(member, pool)}*, {due} ({'pago' if member.paid else 'a pagar'})",
+            "",
+            "*Quem participa:*",
+            *(f"• {other.name}: {_quota_count(other.quotas)}" for other in pool.members),
+            *([f"• Organizador: {_quota_count(free)}"] if free else []),
+            "",
+            "*Como funciona:*",
+            f"• O bolão custou {format_brl(cost)}, dividido em {pool.quotas} cotas.",
+            "• As apostas foram registradas no app da Caixa, no nome do organizador.",
+            f"• Se houver prêmio, ele é dividido pelas {pool.quotas} cotas, e o organizador repassa "
+            "a parte de cada um.",
+            "",
+            "Quando sair o resultado, você recebe aqui os acertos e a sua parte. Boa sorte! 🤞",
         ]
     )
 
 
-def pool_prize(lot: LotCards, check: LotCheck, db_path: Path) -> tuple[list[tuple[int, int]], float | None]:
-    """Cartões premiados, como (cartão, acertos), e o prêmio somado; None se falta algum valor."""
+def registered_hits(check: LotCheck, registered: Sequence[int]) -> dict[int, int]:
+    return {card: check.hits[card - 1] for card in registered}
+
+
+def pool_prize(
+    lot: LotCards, check: LotCheck, registered: Sequence[int], db_path: Path
+) -> tuple[list[tuple[int, int]], float | None]:
+    """Cartões premiados do bolão, como (cartão, acertos), e o prêmio somado; None se falta algum valor."""
     prizes = load_contest_prizes(db_path, contests=[check.contest])[check.contest]
-    won = [(card, hits) for card, hits in enumerate(check.hits, start=1) if hits >= PRIZE_MIN_HITS]
+    won = [(card, hits) for card, hits in registered_hits(check, registered).items() if hits >= PRIZE_MIN_HITS]
     return won, total_prize(card_prize(lot.card_size, hits, prizes) for _, hits in won)
 
 
 def result_text(
     pool: PoolState,
     member: Member,
-    check: LotCheck,
+    contest: int,
     drawn: Sequence[int],
+    best: int,
     won: Sequence[tuple[int, int]],
     prize: float | None,
 ) -> str:
     lines = [
-        f"📊 *Bolão {pool.name}: saiu o resultado do concurso {check.contest}*",
+        f"📊 *Bolão {pool.name}: saiu o resultado do concurso {contest}*",
         "",
         "Dezenas sorteadas:",
         _numbers(drawn),
         "",
     ]
     if not won:
-        best = max(check.hits, default=0)
         lines.append(f"Oi, {member.name}! Nosso melhor cartão fez {best} acertos.")
         lines.append(f"O prêmio começa em {PRIZE_MIN_HITS}. Não foi dessa vez! 💪")
         return "\n".join(lines)
@@ -153,17 +177,20 @@ def _writer(
     pool: PoolState, lot: LotCards, check: LotCheck | None, now: datetime, db_path: Path
 ) -> tuple[str, Callable[[Member], str]] | None:
     """O que o bolão tem para enviar agora; None enquanto o valor do prêmio não sai."""
+    registered = pool.cards or ()
     if check is None:
-        cost = sum(load_placed_bets(db_path, lot_ids=[lot.lot_id]).get(lot.lot_id, {}).values())
-        return BETS, lambda member: bets_text(pool, member, lot, cost)
-    won, prize = pool_prize(lot, check, db_path)
+        return BETS, lambda member: bets_text(pool, member, lot, registered, pool.cost or 0)
+    won, prize = pool_prize(lot, check, registered, db_path)
     checked_at = check.checked_at
     checked_at = checked_at if checked_at.tzinfo else checked_at.replace(tzinfo=UTC)
     if won and prize is None and now - checked_at < PRIZE_WAIT:
         return None
     record = ContestRepository(db_path).get_official_history_contest(check.contest) or {}
     drawn = sorted(int(number) for number in record.get("dezenas") or [])
-    return RESULT, lambda member: result_text(pool, member, check, drawn, won, prize)
+    best = max(registered_hits(check, registered).values(), default=0)
+    return RESULT, lambda member: result_text(
+        pool, member, check.contest, drawn, best, won, prize
+    )
 
 
 def send_pool_messages(
