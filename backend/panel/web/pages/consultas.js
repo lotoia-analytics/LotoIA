@@ -2,9 +2,9 @@ import { html, useEffect, useRef, useState } from '../vendor/htm-preact.js';
 import { api, downloadCsv, oneIn, pct, plural, seq, two, useApi } from '../core.js';
 import { Bar, Big, Checks, Chips, cycleNote, cycleText, Failure, Grid25, insideCount, insideText, Load, Select, Tabs } from '../ui.js';
 
-// As mesmas telas servem à Lotofácil e à LotoTurbo, cada uma com o próprio histórico.
+// As mesmas telas servem à Lotofácil e à Lotofácil Turbo, cada uma com o próprio histórico.
 const CAIXA = { api: '', base: '', noun: 'concurso', file: 'lotofacil', minSize: 15, chance: (share) => pct(share), chanceText: 'chance de fazer 11 ou mais' };
-export const TURBO = { api: 'turbo/', base: 'turbo/', noun: 'sorteio', file: 'lototurbo', minSize: 17, chance: (share) => oneIn(1 / share), chanceText: 'chance de fazer 15, o único prêmio' };
+export const TURBO = { api: 'turbo/', base: 'turbo/', noun: 'sorteio', file: 'lotofacil-turbo', minSize: 17, chance: (share) => oneIn(1 / share), chanceText: 'chance de fazer 15, o único prêmio' };
 const title = ({ noun }) => noun[0].toUpperCase() + noun.slice(1);
 
 const LAST_WINDOWS = [10, 20, 30, 50, 100, 300].map((n) => [n, String(n)]);
@@ -148,7 +148,7 @@ export function Consultas({ route, lottery = CAIXA }) {
   const name = (query) => query.name.replace('Concurso', title(lottery)).replace('concurso', lottery.noun);
   const page = QUERIES.find((query) => query.path === `consultas/${route[0]}`) ?? QUERIES[0];
   return html`<div class="page">
-    <h1>Consultas${lottery === TURBO ? ' da LotoTurbo' : ''}</h1>
+    <h1>Consultas${lottery === TURBO ? ' da Lotofácil Turbo' : ''}</h1>
     <${Tabs} label="Consultas" options=${QUERIES.map((query) => [lottery.base + query.path, name(query)])} value=${lottery.base + page.path} />
     <${page.view} key=${page.path} lottery=${lottery} />
   </div>`;

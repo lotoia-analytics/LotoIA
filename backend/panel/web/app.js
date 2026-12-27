@@ -17,7 +17,7 @@ const PAGES = {
   cobertura: ['Cobertura', Cobertura],
   historico: ['Histórico', Historico],
 };
-// A LotoTurbo tem menu e telas próprios, em #/turbo/...
+// A Lotofácil Turbo tem menu e telas próprios, em #/turbo/...
 const TURBO = {
   inicio: ['Início', TurboInicio],
   gerar: ['Gerar', TurboGerar],
@@ -56,11 +56,11 @@ function Panel({ light, flip, onLeave }) {
   const page = Object.hasOwn(pages, name) ? name : 'inicio';
   const View = pages[page][1];
   const leaving = useAction();
-  useEffect(() => { document.title = `${pages[page][0]} · ${turbo ? 'LotoTurbo' : 'LotoIA'}`; }, [page, turbo]);
+  useEffect(() => { document.title = `${pages[page][0]} · ${turbo ? 'Lotofácil Turbo' : 'LotoIA'}`; }, [page, turbo]);
   return html`<div class="app">
     <header class="side"><div class="side-in">
       <${Logo} light=${light} />
-      ${turbo && html`<p class="where"><strong>LotoTurbo</strong><br /><a href="#/inicio">Voltar à Lotofácil</a></p>`}
+      ${turbo && html`<p class="where"><strong>Lotofácil Turbo</strong><br /><a href="#/inicio">Voltar à Lotofácil</a></p>`}
       <nav class="menu" aria-label="Menu">${Object.entries(pages).map(([key, [label]]) => html`<a key=${key} class="nav" href=${`#/${turbo ? 'turbo/' : ''}${key}`} aria-current=${key === page ? 'page' : 'false'}><${Icon} name=${key} /><span>${label}</span></a>`)}</nav>
       <div class="tools">
         <button type="button" class="nav" onClick=${flip}><${Icon} name="tema" /><span>${light ? 'Fundo escuro' : 'Fundo claro'}</span></button>

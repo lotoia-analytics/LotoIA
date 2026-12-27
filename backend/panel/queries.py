@@ -86,7 +86,7 @@ def memory(before: int | None = None) -> OfficialPatternMemory:
 
 @dataclass(frozen=True)
 class Lottery:
-    """De onde saem as consultas: os concursos da Caixa ou os sorteios da LotoTurbo."""
+    """De onde saem as consultas: os concursos da Caixa ou os sorteios da Lotofácil Turbo."""
 
     history: Callable[[], ContestHistory]
     memory: Callable[[], OfficialPatternMemory]

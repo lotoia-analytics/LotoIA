@@ -1,4 +1,4 @@
-"""LotoTurbo: sorteios lidos pela extensão, lotes próprios e nada misturado com a Caixa."""
+"""Lotofácil Turbo: sorteios lidos pela extensão, lotes próprios e nada misturado com a Caixa."""
 
 from __future__ import annotations
 
@@ -194,4 +194,4 @@ def test_coverage_ignores_the_result_of_the_lot(client: TestClient, db_path: Pat
 def test_queries_without_results_say_so(client: TestClient) -> None:  # noqa: F811
     client.post("/api/login", json=LOGIN)
     empty = client.get("/api/turbo/contests/latest")
-    assert (empty.status_code, empty.json()["detail"]) == (404, "Nenhum resultado da LotoTurbo ainda.")
+    assert (empty.status_code, empty.json()["detail"]) == (404, "Nenhum resultado da Lotofácil Turbo ainda.")

@@ -1,4 +1,4 @@
-// LotoTurbo (Lotofácil Turbo, da Lotobanca): telas próprias, sem nada da Caixa.
+// Lotofácil Turbo (da Lotobanca): telas próprias, sem nada da Caixa.
 import { html, useEffect, useState } from '../vendor/htm-preact.js';
 import { api, cards, day, go, lotText, money, oneIn, pct, plural, seq, two, useAction, useApi } from '../core.js';
 import { Bar, Big, Chips, Copy, Failure, Grid25, Load, Numbers, Select } from '../ui.js';
@@ -53,8 +53,8 @@ const Latest = ({ draw, missing }) => html`<section class="box row" style="gap: 
   <div class="stack" style="flex: 1.3 1 320px">
     <h1>${draw ? `Último resultado: sorteio ${draw.number}` : 'Nenhum resultado ainda'}</h1>
     ${draw && html`<p class="muted">${day(draw.at)} às ${clock(new Date(draw.at))}.</p>`}
-    ${(!draw || missing > 0) && html`<p class="note">${draw ? `${missing === 1 ? 'Falta ler 1 sorteio' : `Faltam ler ${missing} sorteios`}. ` : ''}Abra a LotoTurbo ao vivo no Chrome do computador e deixe a aba aberta: a extensão traz os resultados.</p>`}
-    <div class="chips"><${Outside} href=${LIVE} kind="btn soft">Abrir a LotoTurbo ao vivo<//><a class="chip" href="#/turbo/resultados">Ver todos os resultados</a></div>
+    ${(!draw || missing > 0) && html`<p class="note">${draw ? `${missing === 1 ? 'Falta ler 1 sorteio' : `Faltam ler ${missing} sorteios`}. ` : ''}Abra a Lotofácil Turbo ao vivo no Chrome do computador e deixe a aba aberta: a extensão traz os resultados.</p>`}
+    <div class="chips"><${Outside} href=${LIVE} kind="btn soft">Abrir a Lotofácil Turbo ao vivo<//><a class="chip" href="#/turbo/resultados">Ver todos os resultados</a></div>
   </div>
   ${draw && html`<div style="flex: 1 1 290px"><${Grid25} state=${(n) => (draw.numbers.includes(n) ? 'hit' : '')} /></div>`}
 </section>`;
@@ -87,7 +87,7 @@ export function TurboInicio() {
     <div class="row">
       <section class="box stack" style="flex: 1 1 320px">
         <h2>Lotes esperando sorteio</h2>
-        ${data.waiting.length ? html`<div class="stack" style="gap: 4px">${data.waiting.map((lot) => html`<${LotButton} key=${lot.id} lot=${lot} />`)}</div>` : html`<p class="muted">Nenhum lote da LotoTurbo esperando.</p>`}
+        ${data.waiting.length ? html`<div class="stack" style="gap: 4px">${data.waiting.map((lot) => html`<${LotButton} key=${lot.id} lot=${lot} />`)}</div>` : html`<p class="muted">Nenhum lote da Lotofácil Turbo esperando.</p>`}
         ${data.checked.length > 0 && html`<h2>Últimos conferidos</h2><div>${data.checked.map((lot) => html`<${CheckedLot} key=${lot.id} lot=${lot} />`)}</div>`}
         ${data.totals.checked > 0 && html`<p class="muted">Até agora: ${plural(data.totals.prized, 'prêmio', 'prêmios')} em ${plural(data.totals.checked, 'cartão conferido', 'cartões conferidos')}. O melhor fez ${data.totals.best}.</p>`}
       </section>
@@ -141,7 +141,7 @@ const Created = ({ lot }) => html`<section class="box stack" style="flex: 2.2 1 
 export function TurboGerar() {
   const options = useLive('turbo');
   const [lot, setLot] = useState(null);
-  return html`<div class="page"><h1>Gerar jogos da LotoTurbo</h1><${Load} from=${options}>${(data) => html`<div class="row"><${Form} options=${data} onCreated=${setLot} /><${Created} lot=${lot} /></div>`}<//></div>`;
+  return html`<div class="page"><h1>Gerar jogos da Lotofácil Turbo</h1><${Load} from=${options}>${(data) => html`<div class="row"><${Form} options=${data} onCreated=${setLot} /><${Created} lot=${lot} /></div>`}<//></div>`;
 }
 
 function Check({ lot }) {
@@ -184,17 +184,17 @@ export function TurboConferir() {
     const { latest, missing } = await api('turbo');
     lots.reload();
     home.reload();
-    if (missing) setMessage(`${missing === 1 ? 'Falta 1 resultado' : `Faltam ${missing} resultados`}. Deixe a LotoTurbo ao vivo aberta no Chrome do computador: a extensão traz.`);
+    if (missing) setMessage(`${missing === 1 ? 'Falta 1 resultado' : `Faltam ${missing} resultados`}. Deixe a Lotofácil Turbo ao vivo aberta no Chrome do computador: a extensão traz.`);
     else setMessage(latest ? `Tudo conferido até o sorteio ${latest.number}.` : 'Nenhum resultado chegou ainda.');
   });
-  return html`<div class="page"><h1>Conferir resultados da LotoTurbo</h1>
+  return html`<div class="page"><h1>Conferir resultados da Lotofácil Turbo</h1>
     <section class="box stack">
       <${Load} from=${home}>${({ latest }) => html`<div class="head"><h2>${latest ? `${drawName(latest)}, o último resultado` : 'Nenhum resultado ainda'}</h2><button type="button" class="btn" disabled=${checking.busy} onClick=${check}>${checking.busy ? 'Conferindo…' : 'Conferir agora'}</button></div>
         ${latest && html`<${Numbers} numbers=${latest.numbers} drawn=${latest.numbers} />`}`}<//>
       <p class="muted">A conferência é automática, quando o resultado chega. Só 15 acertos paga.</p>
       ${message && html`<p class="note" role="status">${message}</p>`}
       <${Failure}>${checking.error}<//>
-      <div><${Outside} href=${LIVE} kind="chip">Abrir a LotoTurbo ao vivo<//></div>
+      <div><${Outside} href=${LIVE} kind="chip">Abrir a Lotofácil Turbo ao vivo<//></div>
     </section>
     <${Load} from=${lots}>${(all) => {
       const waiting = all.filter((lot) => lot.pending);
@@ -211,9 +211,9 @@ export const TurboCobertura = ({ route }) => html`<${Cobertura} route=${route} b
 
 export function TurboHistorico({ route }) {
   const lots = useLive('turbo/lots');
-  return html`<div class="page"><h1>Histórico da LotoTurbo</h1><${Load} from=${lots}>${(all) => {
+  return html`<div class="page"><h1>Histórico da Lotofácil Turbo</h1><${Load} from=${lots}>${(all) => {
     const current = all.find((lot) => String(lot.id) === route[0]) ?? all[0];
-    if (!current) return html`<section class="box stack"><p class="muted">Nenhum lote da LotoTurbo ainda.</p><div><a class="btn" href="#/turbo/gerar">Gerar jogos</a></div></section>`;
+    if (!current) return html`<section class="box stack"><p class="muted">Nenhum lote da Lotofácil Turbo ainda.</p><div><a class="btn" href="#/turbo/gerar">Gerar jogos</a></div></section>`;
     return html`<div class="row">
       <section class="box stack" style="flex: 1 1 340px; gap: 4px; padding: 14px">${all.map((lot) => html`<${LotButton} key=${lot.id} lot=${lot} on=${lot === current} />`)}</section>
       <${Detail} key=${current.id} id=${current.id} />
@@ -224,8 +224,8 @@ export function TurboHistorico({ route }) {
 export function TurboResultados() {
   const [window, setWindow] = useState(50);
   const view = useLive(`turbo/draws?window=${window}`);
-  return html`<div class="page"><h1>Resultados da LotoTurbo</h1><${Load} from=${view}>${(data) => (data.stored === 0
-    ? html`<p class="note">Nenhum resultado ainda. Abra a LotoTurbo ao vivo no Chrome com a extensão. <a href=${LIVE} target="_blank" rel="noopener noreferrer">Abrir</a></p>`
+  return html`<div class="page"><h1>Resultados da Lotofácil Turbo</h1><${Load} from=${view}>${(data) => (data.stored === 0
+    ? html`<p class="note">Nenhum resultado ainda. Abra a Lotofácil Turbo ao vivo no Chrome com a extensão. <a href=${LIVE} target="_blank" rel="noopener noreferrer">Abrir</a></p>`
     : html`<div class="stack tight"><p class="muted">Quantos sorteios olhar</p><${Chips} label="Quantos sorteios olhar" options=${WINDOWS} value=${window} onPick=${setWindow} /></div>
       <section class="box stack"><h2>Dezenas nos últimos ${data.draws.length} sorteios</h2>
         <div class="tiles">${data.numbers.map((row) => html`<div key=${row.number} class="tile">
