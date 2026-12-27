@@ -247,3 +247,14 @@ def test_bets_table_is_created_once(db_path: Path) -> None:
     ensure_placed_bets_table(db_path)
     ensure_placed_bets_table(db_path)
     assert load_placed_bets(db_path) == {}
+
+
+def test_generation_shows_the_price_of_each_size(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(panel, "resolve_target", lambda _: LATEST + 1)
+    client.post("/api/login", json=LOGIN)
+    prices = {row["size"]: row["price"] for row in client.get("/api/generation").json()["sizes"]}
+    assert prices == {
+        15: 3.5, 16: 56, 17: 476, 18: 2856, 19: 13566, 20: 54264, 21: None, 22: None, 23: None,
+    }  # fmt: skip
