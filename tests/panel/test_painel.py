@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +17,7 @@ from backend.panel import auth, queries
 from lotoia.authentication import AuthenticationService
 from lotoia.clients.draw_schedule import SAO_PAULO
 from lotoia.database.contest_repository import ContestRepository
-from lotoia.database.database import AuthSession, get_session
+from lotoia.database.database import AuthSession, LotofacilOfficialHistory, get_session
 from lotoia.operations.lot_checking import check_lot
 from lotoia.operations.lot_creation import create_lot
 from lotoia.operations.placed_bets import ensure_placed_bets_table, load_placed_bets
@@ -154,6 +155,48 @@ def test_queries(client: TestClient) -> None:
     card = client.post("/api/card", json={"numbers": list(range(1, 17))}).json()
     assert len(card["numbers"]) == 16
     assert client.post("/api/card", json={"numbers": [1, 2]}).status_code == 422
+
+
+def test_board_lines_and_positions(client: TestClient) -> None:
+    client.post("/api/login", json=LOGIN)
+    latest = client.get("/api/contests/latest").json()
+    before = client.get(f"/api/contests/{LATEST - 1}").json()
+    assert latest["board"][0] == {"key": "repetidas", "label": "Repetidas", "numbers": before["numbers"]}
+    # No cartão do próximo concurso, as repetidas são as do último.
+    assert client.get("/api/board").json()[0]["numbers"] == latest["numbers"]
+    assert [g["key"] for g in client.get("/api/contests/1").json()["board"]] == ["primos", "fibonacci", "moldura"]
+
+    lines = client.get("/api/lines?window=0").json()
+    assert lines["window"] == LATEST
+    assert sum(row["last"] for row in lines["lines"]) == sum(row["last"] for row in lines["columns"]) == 15
+    positions = client.get("/api/positions?window=50").json()["rows"]
+    assert [row["last"] for row in positions] == latest["numbers"]
+    assert sum(row["count"] for row in client.get("/api/moves").json()["lengths"]) > 0
+
+
+def test_prices_use_the_last_contest_with_all_prizes(client: TestClient, db_path: Path) -> None:
+    client.post("/api/login", json=LOGIN)
+    empty = client.get("/api/prices").json()
+    assert empty["contest"] is None
+    assert set(empty["sizes"][0]["prizes"].values()) == {None}
+
+    values = {1: 1_000_000.0, 2: 2000.0, 3: 35.0, 4: 14.0, 5: 7.0}
+    with get_session(db_path) as session:
+        # No último ninguém fez 15 acertos.
+        for contest, tiers in ((LATEST, {**values, 1: 0}), (LATEST - 1, values)):
+            session.get(LotofacilOfficialHistory, contest).metadata_json = json.dumps(
+                {"listaRateioPremio": [{"faixa": k, "valorPremio": v} for k, v in tiers.items()]}
+            )
+        session.commit()
+    prices = client.get("/api/prices").json()
+    assert prices["contest"] == LATEST - 1
+    rows = {row["size"]: row for row in prices["sizes"]}
+    assert list(rows) == [15, 16, 17, 18, 19, 20]
+    assert (rows[15]["price"], rows[16]["price"], rows[20]["price"]) == (3.5, 56.0, 54264.0)
+    assert rows[15]["prizes"]["11"] == 7.0
+    # 16 dezenas com 15 acertos: um prêmio de 15 e quinze de 14.
+    assert rows[16]["prizes"]["15"] == 1_030_000.0
+    assert rows[15]["one_in"] == 3268760
 
 
 def test_screen_is_served_with_its_files(client: TestClient) -> None:

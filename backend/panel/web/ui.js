@@ -45,6 +45,27 @@ export const Grid25 = ({ state }) => html`<div class="grid25">
   ${seq(1, 25).map((n) => html`<span key=${n} class="ball ${state(n)}">${two(n)}</span>`)}
 </div>`;
 
+// Volante com o total de cada linha e coluna. Os botões contornam as dezenas de um grupo.
+export function Board({ numbers, groups, onToggle }) {
+  const [picked, setPicked] = useState(null);
+  const group = groups.find(({ key }) => key === picked);
+  const count = (members) => members.filter((n) => numbers.includes(n)).length;
+  const cell = (n) => {
+    const kind = `ball ${numbers.includes(n) ? 'hit' : ''} ${group?.numbers.includes(n) ? 'ring' : ''}`;
+    return onToggle
+      ? html`<button key=${n} type="button" class=${kind} aria-pressed=${String(numbers.includes(n))} onClick=${() => onToggle(n)}>${two(n)}</button>`
+      : html`<span key=${n} class=${kind}>${two(n)}</span>`;
+  };
+  const five = seq(0, 4);
+  return html`<div class="stack">
+    <div class="grid25 totals">
+      ${five.map((row) => html`${five.map((column) => cell(5 * row + column + 1))}<span class="total" aria-label="Linha ${row + 1}: ${count(five.map((c) => 5 * row + c + 1))}">${count(five.map((c) => 5 * row + c + 1))}</span>`)}
+      ${five.map((column) => html`<span class="total" aria-label="Coluna ${column + 1}: ${count(five.map((r) => 5 * r + column + 1))}">${count(five.map((r) => 5 * r + column + 1))}</span>`)}
+    </div>
+    <${Chips} label="Contornar no volante" options=${groups.map(({ key, label, numbers: members }) => [key, `${label} ${count(members)}`])} value=${picked} onPick=${(key) => setPicked(key === picked ? null : key)} />
+  </div>`;
+}
+
 export const Numbers = ({ numbers, drawn }) => html`<span class="nums">
   ${numbers.map((n) => html`<span key=${n} class="num ${drawn?.includes(n) ? 'hit' : ''}">${two(n)}</span>`)}
 </span>`;

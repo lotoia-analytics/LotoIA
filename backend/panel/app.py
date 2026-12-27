@@ -175,6 +175,18 @@ def query_routes(lottery: queries.Lottery) -> APIRouter:
     def patterns(key: str, window: Window = 100) -> dict[str, Any]:
         return queries.patterns_view(key, window, lottery)
 
+    @routes.get("/lines")
+    def lines(window: Window = 100) -> dict[str, Any]:
+        return queries.lines_view(window, lottery)
+
+    @routes.get("/positions")
+    def positions(window: Window = 100) -> dict[str, Any]:
+        return queries.positions_view(window, lottery)
+
+    @routes.get("/board")
+    def board() -> list[dict[str, Any]]:
+        return queries.board_view(lottery)
+
     @routes.post("/card")
     def card(body: Card) -> dict[str, Any]:
         return queries.card_view(body.numbers, lottery)
@@ -184,6 +196,16 @@ def query_routes(lottery: queries.Lottery) -> APIRouter:
 
 api.include_router(query_routes(queries.CAIXA))
 api.include_router(query_routes(turbo_queries.TURBO), prefix="/turbo")
+
+
+@api.get("/prices")
+def prices() -> dict[str, Any]:
+    return queries.prices_view()
+
+
+@api.get("/turbo/prices")
+def turbo_prices() -> dict[str, Any]:
+    return {"sizes": turbo_queries.sizes_view()}
 
 
 @api.get("/coverage/lot/{lot_id}")
