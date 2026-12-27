@@ -18,11 +18,13 @@ from lotoia.operations.turbo import (
     MAX_DRAWS_PER_LOT,
     PRIZE_HITS,
     PRIZE_PER_REAL,
+    STAKES,
     Draw,
     Lot,
     check_lot,
     load_lots,
     load_results,
+    load_turbo_bets,
     next_slots,
     results_version,
 )
@@ -83,7 +85,7 @@ def _draw_row(draw: Draw) -> dict[str, Any]:
     }
 
 
-def _results_for(lots: list[Lot]) -> dict[datetime, Draw]:
+def results_for(lots: list[Lot]) -> dict[datetime, Draw]:
     if not lots:
         return {}
     since = min(lot.draw_times[0] for lot in lots)
@@ -118,7 +120,7 @@ def _lot_row(lot: Lot, results: Mapping[datetime, Draw]) -> dict[str, Any]:
 
 def lots_view() -> list[dict[str, Any]]:
     lots = load_lots(queries.DB)
-    results = _results_for(lots)
+    results = results_for(lots)
     return [_lot_row(lot, results) for lot in lots]
 
 
@@ -131,7 +133,7 @@ def _lot(lot_id: int) -> Lot:
 
 def lot_view(lot_id: int) -> dict[str, Any]:
     lot = _lot(lot_id)
-    results = _results_for([lot])
+    results, bet = results_for([lot]), load_turbo_bets(queries.DB).get(lot_id)
     return {
         **_lot_row(lot, results),
         "all_cards": [list(card) for card in lot.cards],
@@ -144,6 +146,9 @@ def lot_view(lot_id: int) -> dict[str, Any]:
             }
             for at, draw, hits in check_lot(lot, results)
         ],
+        "stakes": list(STAKES),
+        "stake": bet.stake if bet else None,
+        "spent": bet.stake * len(lot.cards) * len(lot.draw_times) if bet else 0,
     }
 
 

@@ -156,12 +156,29 @@ function Check({ lot }) {
     <div class="stack" style="gap: 12px">${rows.map((row) => html`<div key=${row.card} class="card-line"><strong>Cartão ${row.card}</strong><${Numbers} numbers=${row.numbers} drawn=${shown?.drawn} />${shown && html`<span class=${row.hits === 15 ? 'good' : 'muted'} style="font-weight: 700">${row.hits} acertos${row.hits === 15 ? ', premiado' : ''}</span>`}</div>`)}</div>`;
 }
 
+function Stake({ lot, onSaved }) {
+  const [stake, setStake] = useState(lot.stakes[0]);
+  const saving = useAction();
+  const save = (value) => saving.run(async () => { await api(`turbo/lots/${lot.id}/bet`, { stake: value }); onSaved(); });
+  const times = `${cards(lot.cards)}${lot.draws > 1 ? ` × ${lot.draws} sorteios` : ''}`;
+  return html`<div class="tile stack" style="gap: 10px">
+    ${lot.stake
+      ? html`<div class="head"><p><span class="good" style="font-weight: 700">✓ Apostado</span>: ${times} a ${money(lot.stake)}, total ${money(lot.spent)}</p><button type="button" class="chip" disabled=${saving.busy} onClick=${() => save(null)}>Desfazer</button></div>`
+      : html`<p style="font-weight: 700">Apostou este lote? Quanto em cada cartão?</p>
+        <${Chips} label="Valor por cartão" options=${lot.stakes.map((n) => [n, `R$ ${n}`])} value=${stake} onPick=${setStake} />
+        <p class="muted small">${times}: ${money(stake * lot.cards * lot.draws)} no total. O painel só anota; a aposta é paga na Lotobanca.</p>
+        <div><button type="button" class="btn" disabled=${saving.busy} onClick=${() => save(stake)}>${saving.busy ? 'Salvando…' : 'Já joguei'}</button></div>`}
+    <${Failure}>${saving.error}<//>
+  </div>`;
+}
+
 const Detail = ({ id }) => {
   const view = useLive(`turbo/lots/${id}`);
   return html`<section class="box" style="flex: 1.8 1 420px"><${Load} from=${view}>${(lot) => html`
     <div class="stack tight"><h2>${lotText(lot)}</h2><p class="muted">Gerado em ${day(lot.date)}. ${lotDraws(lot)}.</p>
       ${lot.done > 0 && html`<p class=${situation(lot)[1]} style="font-weight: 700">${lot.prized ? `${plural(lot.prized, 'prêmio', 'prêmios')}: ${perReal(lot)}` : `Nenhum prêmio. O melhor fez ${lot.best} acertos.`}</p>`}</div>
     <div class="chips"><${Copy} key=${lot.id} kind="chip" cards=${lot.all_cards} label="Copiar lote" /><a class="chip" href="#/turbo/cobertura/${lot.id}">Ver cobertura</a></div>
+    <${Stake} key=${`stake-${lot.id}`} lot=${lot} onSaved=${view.reload} />
     <${Check} key=${`check-${lot.id}`} lot=${lot} />`}<//></section>`;
 };
 

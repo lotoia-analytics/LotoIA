@@ -6,6 +6,7 @@ O painel não faz a aposta: ela é registrada e paga no app da Caixa.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from math import comb
 from pathlib import Path
 
@@ -48,6 +49,19 @@ def load_placed_bets(
         bets: dict[int, dict[int, float]] = {}
         for lot_id, card, cost in rows.order_by(PlacedBet.card_number):
             bets.setdefault(lot_id, {})[card] = float(cost)
+    return bets
+
+
+def load_bet_times(
+    db_path: Path = DEFAULT_DATABASE_PATH,
+) -> dict[int, dict[int, tuple[float, datetime]]]:
+    """Por lote e cartão apostado, quanto custou e quando foi marcado."""
+    bets: dict[int, dict[int, tuple[float, datetime]]] = {}
+    with get_session(db_path) as session:
+        for row in session.query(PlacedBet).order_by(PlacedBet.card_number):
+            at = row.placed_at
+            at = at.replace(tzinfo=UTC) if at.tzinfo is None else at
+            bets.setdefault(row.generation_event_id, {})[row.card_number] = (float(row.cost), at)
     return bets
 
 

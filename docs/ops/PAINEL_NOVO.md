@@ -54,6 +54,19 @@ linha (`01 05 10 ...`). "Copiar lote" leva todos os cartões, também os já jog
 O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a Caixa
 mudar o preço, mude ali: o que já foi marcado guarda o valor antigo.
 
+## Gastos e prêmios
+
+O menu "Gastos" mostra, por mês, quanto foi apostado, quanto voltou e o saldo
+(`GET /api/money` e `GET /api/turbo/money`). As contas da Caixa e da Lotofácil Turbo são
+separadas.
+
+- Só conta o que foi marcado com "Já joguei". Lote gerado e não marcado fica fora.
+- A aposta e o prêmio dela contam no mês em que ela foi marcada.
+- Aposta sem resultado já entra no gasto e aparece como "esperando sorteio". Prêmio sem
+  valor publicado fica fora do saldo e aparece como "a divulgar".
+- Na Turbo, marca-se o lote inteiro, com o valor por cartão, em `turbo_bets`, tabela
+  criada quando o serviço sobe.
+
 ## Lotofácil Turbo
 
 A Lotofácil Turbo (da Lotobanca) tem tela, lotes e regras próprios, em

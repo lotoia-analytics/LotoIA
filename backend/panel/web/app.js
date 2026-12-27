@@ -4,6 +4,7 @@ import { Failure, Icon } from './ui.js';
 import { Cobertura } from './pages/cobertura.js';
 import { Conferir } from './pages/conferir.js';
 import { Consultas } from './pages/consultas.js';
+import { Gastos, TurboGastos } from './pages/gastos.js';
 import { Gerar } from './pages/gerar.js';
 import { Historico } from './pages/historico.js';
 import { Inicio } from './pages/inicio.js';
@@ -16,6 +17,7 @@ const PAGES = {
   consultas: ['Consultas', Consultas],
   cobertura: ['Cobertura', Cobertura],
   historico: ['Histórico', Historico],
+  gastos: ['Gastos', Gastos],
 };
 // A Lotofácil Turbo tem menu e telas próprios, em #/turbo/...
 const TURBO = {
@@ -26,6 +28,7 @@ const TURBO = {
   cobertura: ['Cobertura', TurboCobertura],
   historico: ['Histórico', TurboHistorico],
   resultados: ['Resultados', TurboResultados],
+  gastos: ['Gastos', TurboGastos],
 };
 const THEME = 'lotoia-tema';
 
