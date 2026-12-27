@@ -32,6 +32,16 @@ Configuração do painel em **Settings** (o Railway deixa de ler `railway.toml` 
 | Healthcheck Timeout | 300 s |
 | Restart Policy | On Failure, 5 tentativas |
 
+Configuração do backend WhatsApp (`intuitive-gratitude`), também em **Settings**:
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` |
+| Healthcheck Path | `/health` |
+| Healthcheck Timeout | 120 s |
+| Restart Policy | On Failure, 5 tentativas |
+
 Configuração da landing (Root Directory `lotoia-landing`), também em **Settings**:
 
 | Campo | Valor |

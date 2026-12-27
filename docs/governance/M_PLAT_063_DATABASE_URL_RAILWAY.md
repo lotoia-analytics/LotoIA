@@ -28,11 +28,11 @@ Para **cada** serviço que usa banco (Streamlit, FastAPI/WhatsApp, backup cron):
 
 ### Serviços a conferir
 
-| Serviço | Config file |
+| Serviço | Configuração |
 |---------|-------------|
-| Painel institucional | `railway.toml` |
-| Backend WhatsApp | `railway.api.toml` |
-| Backup cron | `railway.backup.toml` |
+| Painel institucional | **Settings** do serviço |
+| Backend WhatsApp | **Settings** do serviço |
+| Backup cron | **Settings** do serviço |
 
 ### DATABASE_PUBLIC_URL (opcional, temporário)
 

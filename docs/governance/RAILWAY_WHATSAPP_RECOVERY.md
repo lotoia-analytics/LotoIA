@@ -50,10 +50,19 @@ Se estiver Streamlit, esse serviço **não** processa WhatsApp.
 
 ## Passo 2 — Configurar backend (se ausente ou errado)
 
-### Config file (recomendado)
+### Settings do serviço
 
-1. Serviço backend → **Settings** → **Config File Path:** `railway.api.toml`
-2. Salvar → redeploy
+O Railway deixa de ler arquivos `railway*.toml` em 2027-01-01. Defina direto em **Settings** e deixe o campo **Railway Config File** vazio:
+
+| Campo | Valor |
+|-------|-------|
+| Builder | Nixpacks |
+| Start Command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` |
+| Healthcheck Path | `/health` |
+| Healthcheck Timeout | 120 s |
+| Restart Policy | On Failure, 5 tentativas |
+
+Sem o Start Command, o Railway usa o `Procfile`, que abre o painel Streamlit e tira o bot do ar.
 
 ### Variáveis obrigatórias
 

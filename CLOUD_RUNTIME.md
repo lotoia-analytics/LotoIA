@@ -7,7 +7,7 @@ Production operation runs exclusively on Railway with PostgreSQL as the single s
 | Component | Runtime |
 |-----------|---------|
 | Dashboard ADM | `dashboard/institutional_app.py` |
-| Deploy | `Procfile` / `railway.toml` |
+| Deploy | `Procfile` / **Settings** do Railway |
 | Database | PostgreSQL Railway (`DATABASE_URL`) |
 | Auth | `AuthenticationService` via `dashboard/institutional_auth.py` |
 | Local CPU | Browser only |
