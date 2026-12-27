@@ -103,7 +103,8 @@ def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path
     client.post("/api/login", json=LOGIN)
     url = f"/api/turbo/lots/{lot_id}"
     lot = client.get(url).json()
-    assert (lot["done"], lot["draws"], lot["best"]) == (0, 3, None)
+    assert (lot["done"], lot["draws"], lot["best"], lot["last_check"]) == (0, 3, None, None)
+    assert client.get("/api/turbo").json()["checked"] == []
 
     # O primeiro sorteio é o do primeiro cartão: 15 acertos. O segundo repete com 14.
     card = lot["all_cards"][0]
@@ -117,6 +118,8 @@ def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path
     assert client.post("/api/turbo/draws", json=reading).json() == {"new": 2}
     assert client.post("/api/turbo/draws", json=reading).json() == {"new": 0}
     lot = client.get(url).json()
+    assert (lot["last_check"]["number"], lot["last_check"]["best"]) == (122, max(lot["checks"][1]["hits"]))
+    assert datetime.fromisoformat(lot["pending"]) == NOON + 3 * HOUR
     assert [check["hits"][0] for check in lot["checks"][:2]] == [15, 14]
     assert (lot["done"], lot["best"]) == (2, 15)
     assert lot["prized"] == sum(hit == 15 for check in lot["checks"] for hit in check["hits"])
@@ -124,6 +127,7 @@ def test_lot_is_checked_draw_by_draw_away_from_caixa(client: TestClient, db_path
 
     home = client.get("/api/turbo").json()
     assert home["latest"]["number"] == 122 and [row["id"] for row in home["waiting"]] == [lot_id]
+    assert [row["id"] for row in home["checked"]] == [lot_id]
     assert client.get("/api/turbo/draws?window=20").json()["stored"] == 122
     assert client.get("/api/turbo/lots/99").status_code == 404
 

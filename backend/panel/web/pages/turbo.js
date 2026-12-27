@@ -6,7 +6,7 @@ import { clock, Lotteries, openSlots, useNow, when } from './loterias.js';
 
 const LIVE = 'https://turbo.lotobanca.com/lototurbo/ao-vivo';
 const BET = 'https://turbo.lotobanca.com/loto-turbo/bilhetes/novo';
-const REFRESH = 60000;
+const REFRESH = 20000; // O resultado sai em menos de 1 minuto.
 const WINDOWS = [20, 50, 100, 300].map((n) => [n, String(n)]);
 
 const drawName = ({ number, at }) => `${number ? `Sorteio ${number}, ` : ''}${day(at)} às ${clock(new Date(at))}`;
@@ -63,6 +63,13 @@ const LotButton = ({ lot, on }) => html`<button type="button" class="pick ${on ?
   <span style="text-align: right; margin-left: auto"><strong class=${situation(lot)[1]}>${situation(lot)[0]}</strong>${lot.best !== null && html`<br /><span class="muted small">melhor ${lot.best}</span>`}</span>
 </button>`;
 
+const lastCheck = ({ last_check: draw }) => `${drawName(draw)}: ${draw.best === 15 ? '15 acertos' : `o melhor fez ${draw.best} acertos`}`;
+const CheckedLot = ({ lot }) => html`<div class="head" style="padding: 12px 0; border-top: 1px solid var(--line)">
+  <div style="flex: 1 1 220px"><p style="font-weight: 700">${lotName(lot)}</p><p class="muted">${lastCheck(lot)}</p></div>
+  <strong class=${situation(lot)[1]}>${situation(lot)[0]}</strong>
+  <a class="chip" href="#/turbo/historico/${lot.id}">Ver cartões</a>
+</div>`;
+
 const Prizes = ({ sizes }) => html`<section class="box stack" style="flex: 1.4 1 380px">
   <h2>Só paga com 15 acertos</h2>
   <div class="scroll"><table><thead><tr><th scope="col">Cartão</th><th scope="col">Paga por R$ 1</th><th scope="col">Chance</th></tr></thead>
@@ -81,6 +88,7 @@ export function TurboInicio() {
       <section class="box stack" style="flex: 1 1 320px">
         <h2>Lotes esperando sorteio</h2>
         ${data.waiting.length ? html`<div class="stack" style="gap: 4px">${data.waiting.map((lot) => html`<${LotButton} key=${lot.id} lot=${lot} />`)}</div>` : html`<p class="muted">Nenhum lote da LotoTurbo esperando.</p>`}
+        ${data.checked.length > 0 && html`<h2>Últimos conferidos</h2><div>${data.checked.map((lot) => html`<${CheckedLot} key=${lot.id} lot=${lot} />`)}</div>`}
         ${data.totals.checked > 0 && html`<p class="muted">Até agora: ${plural(data.totals.prized, 'prêmio', 'prêmios')} em ${plural(data.totals.checked, 'cartão conferido', 'cartões conferidos')}. O melhor fez ${data.totals.best}.</p>`}
       </section>
       <${Prizes} sizes=${data.sizes} />
@@ -156,6 +164,47 @@ const Detail = ({ id }) => {
     <div><${Copy} key=${lot.id} kind="chip" cards=${lot.all_cards} label="Copiar lote" /></div>
     <${Check} key=${`check-${lot.id}`} lot=${lot} />`}<//></section>`;
 };
+
+const WaitingLot = ({ lot, now }) => {
+  const at = new Date(lot.pending);
+  return html`<div class="head" style="padding: 12px 0; border-top: 1px solid var(--line)">
+    <div style="flex: 1 1 220px"><p style="font-weight: 700">${lotName(lot)}</p><p class="muted">${at > now ? `Espera o sorteio de ${when(at, now)}` : `O sorteio de ${when(at, now)} já passou. Falta chegar o resultado`}.</p></div>
+    <a class="chip" href="#/turbo/historico/${lot.id}">Ver cartões</a>
+  </div>`;
+};
+
+export function TurboConferir() {
+  const lots = useLive('turbo/lots');
+  const home = useLive('turbo');
+  const checking = useAction();
+  const [message, setMessage] = useState(null);
+  const now = useNow(5000);
+  const check = () => checking.run(async () => {
+    setMessage(null);
+    const { latest, missing } = await api('turbo');
+    lots.reload();
+    home.reload();
+    if (missing) setMessage(`${missing === 1 ? 'Falta 1 resultado' : `Faltam ${missing} resultados`}. Deixe a LotoTurbo ao vivo aberta no Chrome do computador: a extensão traz.`);
+    else setMessage(latest ? `Tudo conferido até o sorteio ${latest.number}.` : 'Nenhum resultado chegou ainda.');
+  });
+  return html`<div class="page"><h1>Conferir resultados da LotoTurbo</h1>
+    <section class="box stack">
+      <${Load} from=${home}>${({ latest }) => html`<div class="head"><h2>${latest ? `${drawName(latest)}, o último resultado` : 'Nenhum resultado ainda'}</h2><button type="button" class="btn" disabled=${checking.busy} onClick=${check}>${checking.busy ? 'Conferindo…' : 'Conferir agora'}</button></div>
+        ${latest && html`<${Numbers} numbers=${latest.numbers} drawn=${latest.numbers} />`}`}<//>
+      <p class="muted">A conferência é automática, quando o resultado chega. Só 15 acertos paga.</p>
+      ${message && html`<p class="note" role="status">${message}</p>`}
+      <${Failure}>${checking.error}<//>
+      <div><${Outside} href=${LIVE} kind="chip">Abrir a LotoTurbo ao vivo<//></div>
+    </section>
+    <${Load} from=${lots}>${(all) => {
+      const waiting = all.filter((lot) => lot.pending);
+      const checked = all.filter((lot) => lot.last_check).sort((a, b) => new Date(b.last_check.at) - new Date(a.last_check.at));
+      return html`
+        ${waiting.length > 0 && html`<section class="box stack"><h2>Esperando o resultado</h2><div>${waiting.map((lot) => html`<${WaitingLot} key=${lot.id} lot=${lot} now=${now} />`)}</div></section>`}
+        <section class="box stack"><h2>Já conferidos</h2>${checked.length ? html`<div>${checked.map((lot) => html`<${CheckedLot} key=${lot.id} lot=${lot} />`)}</div>` : html`<p class="muted">Nenhum lote conferido ainda.</p>`}</section>`;
+    }}<//>
+  </div>`;
+}
 
 export function TurboHistorico({ route }) {
   const lots = useLive('turbo/lots');
