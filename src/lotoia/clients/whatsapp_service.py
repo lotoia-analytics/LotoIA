@@ -55,6 +55,7 @@ from lotoia.clients.repository import ClientRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL as LEI15_SOVEREIGN_BATCH_LABEL
 from lotoia.generator.engine import generate_ranked_games
+from lotoia.operations.pools import is_pool_member
 from lotoia.public.persistence import GenerationEventRepository, LeadRepository
 from lotoia.public.services import normalize_whatsapp
 
@@ -376,6 +377,10 @@ def process_whatsapp_webhook(
             "reason": "unregistered_without_keyword",
             "phone": phone,
         }
+
+    if (not client_status or ended_trial) and not is_trial_request(text) and is_pool_member(phone, db_path):
+        # O amigo que comenta o bolão fala com o dono; o robô não entra na conversa.
+        return {"status": "ignored", "reason": "pool_member", "phone": phone}
 
     if is_trial_request(text):
         if not client_status:

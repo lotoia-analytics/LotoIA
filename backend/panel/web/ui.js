@@ -9,6 +9,7 @@ const PATHS = {
   consultas: 'M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
   cobertura: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   historico: 'M4 12a8 8 0 1 0 3-6M4 4v4h4M12 8v4l3 2',
+  boloes: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20a6.500 6.500 0 0 1 13 0M16 4.500a3.500 3.500 0 0 1 0 6.500M18.500 14.500a6.500 6.500 0 0 1 3 5.500',
   gastos: 'M12 3v18M16.500 7H10a2.500 2.500 0 0 0 0 5h4a2.500 2.500 0 0 1 0 5H7',
   resultados: 'M4 6h16M4 12h16M4 18h10',
   tema: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5',
@@ -71,8 +72,8 @@ export const Numbers = ({ numbers, drawn }) => html`<span class="nums">
   ${numbers.map((n) => html`<span key=${n} class="num ${drawn?.includes(n) ? 'hit' : ''}">${two(n)}</span>`)}
 </span>`;
 
-// Copia os cartões, um por linha: "01 05 10".
-export function Copy({ cards: list, label, kind = 'btn soft' }) {
+// Copia os cartões, um por linha: "01 05 10". Com `text`, copia o texto como está.
+export function Copy({ cards: list, text, label, kind = 'btn soft' }) {
   const [said, setSaid] = useState(null);
   useEffect(() => {
     if (!said) return undefined;
@@ -80,7 +81,7 @@ export function Copy({ cards: list, label, kind = 'btn soft' }) {
     return () => clearTimeout(timer);
   }, [said]);
   const copy = () => Promise.resolve()
-    .then(() => navigator.clipboard.writeText(list.map((numbers) => numbers.map(two).join(' ')).join('\n')))
+    .then(() => navigator.clipboard.writeText(text ?? list.map((numbers) => numbers.map(two).join(' ')).join('\n')))
     .then(() => setSaid({ text: 'Copiado ✓' }), () => setSaid({ text: 'Não copiou' }));
   return html`<button type="button" class=${kind} aria-live="polite" onClick=${copy}>${said?.text ?? label}</button>`;
 }
