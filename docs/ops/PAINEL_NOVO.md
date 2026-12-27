@@ -62,6 +62,12 @@ O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a C
 mudar o preço, mude ali: o que já foi marcado guarda o valor antigo. A tela Gerar usa o mesmo preço para
 mostrar o valor por cartão e o total; de 21 a 23 dezenas a Caixa não aceita, e não há valor.
 
+## Resultados
+
+O menu "Resultados" existe na Lotofácil e na Lotofácil Turbo, com a mesma tela
+(`web/pages/resultados.js`) e cada uma com os próprios sorteios: quantas vezes cada dezena
+saiu e a lista dos últimos 20 a 300.
+
 ## Gastos e prêmios
 
 O menu "Gastos" mostra, por mês, quanto foi apostado, quanto voltou e o saldo
