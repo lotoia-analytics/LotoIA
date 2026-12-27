@@ -59,7 +59,8 @@ dia em `placed_bets`, tabela criada quando o serviço sobe.
 linha (`01 05 10 ...`). "Copiar lote" leva todos os cartões, também os já jogados.
 
 O preço vem de `DEFAULT_STAKE_PRICE` (R$ 3,50 por aposta de 15 dezenas). Se a Caixa
-mudar o preço, mude ali: o que já foi marcado guarda o valor antigo.
+mudar o preço, mude ali: o que já foi marcado guarda o valor antigo. A tela Gerar usa o mesmo preço para
+mostrar o valor por cartão e o total; de 21 a 23 dezenas a Caixa não aceita, e não há valor.
 
 ## Gastos e prêmios
 

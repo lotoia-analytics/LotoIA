@@ -35,6 +35,7 @@ from lotoia.operations.lot_creation import (  # noqa: E402
 )
 from lotoia.operations import pools  # noqa: E402
 from lotoia.operations.placed_bets import (  # noqa: E402
+    bet_cost,
     ensure_placed_bets_table,
     mark_bet,
     mark_whole_lot,
@@ -127,7 +128,10 @@ def generation() -> dict[str, Any]:
         "first_target": max(1, upcoming - 1 - PAST_TARGETS),
         "last_target": upcoming - 1 + FUTURE_TARGETS,
         "max_cards": MAX_CARDS,
-        "sizes": [{"size": size, "chance": chance_prize_share(size)} for size in CARD_SIZES],
+        "sizes": [
+            {"size": size, "chance": chance_prize_share(size), "price": bet_cost(size)}
+            for size in CARD_SIZES
+        ],
         "memory": queries.memory_view(),
     }
 
