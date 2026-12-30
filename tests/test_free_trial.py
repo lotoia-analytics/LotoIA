@@ -81,24 +81,31 @@ def _close(db_path: Path, *, hours: float, evolution: _Evolution | None = None, 
 
 
 @pytest.mark.parametrize(
-    "text", ["TESTE LotoIA", "teste lotoia!", "Quero o teste grátis da LotoIA", "oi, quero fazer um teste loto ia"]
+    "text",
+    ["TESTE", "teste", " Teste! ", "*TESTE*", "TESTE LotoIA", "teste lotoia!", "Quero o teste grátis da LotoIA", "oi, quero fazer um teste loto ia"],
 )
 def test_trial_request_phrases(text: str) -> None:
     assert is_trial_request(text)
 
 
 @pytest.mark.parametrize(
-    "text", ["teste", "TESTE", "fiz um teste da LotoIA ontem", "teste de lotofácil", "o teste LotoIA falhou?"]
+    "text", ["fiz um teste", "teste 123", "vou fazer o teste amanhã", "fiz um teste da LotoIA ontem", "teste de lotofácil", "o teste LotoIA falhou?"]
 )
 def test_other_phrases_do_not_start_trial(text: str) -> None:
     assert not is_trial_request(text)
 
 
-def test_plain_teste_from_personal_contact_does_not_start_trial(db_path: Path) -> None:
-    result, sent = _say(db_path, "teste")
-    assert "trial_started" not in result
-    assert len(sent) == 1 and "bem-vindo(a)" in sent[0]
-    result, sent = _say(db_path, "teste")
+def test_single_word_starts_trial_even_after_the_welcome(db_path: Path) -> None:
+    assert "*TESTE*" in _say(db_path, "oi")[1][0]
+    result, sent = _say(db_path, "TESTE")
+    assert result["trial_started"] is True
+    assert len(result["games"]) == 2
+    assert "bem-vindo(a)" not in sent[0]
+
+
+def test_sentence_with_teste_does_not_start_trial(db_path: Path) -> None:
+    _say(db_path, "oi")
+    result, sent = _say(db_path, "fiz um teste ontem")
     assert result["status"] == "ignored"
     assert sent == []
 

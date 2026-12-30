@@ -46,9 +46,9 @@ logger = logging.getLogger(__name__)
 # Sem resultado oficial por tanto tempo, o teste encerra mesmo assim.
 RESULT_WAIT_LIMIT = timedelta(days=5)
 
-# Frase fechada de propósito: o número do bot também recebe conversas pessoais.
+# Só a palavra TESTE sozinha ou a frase com LotoIA: o número do bot também recebe conversas pessoais.
 _TRIAL_REQUEST = re.compile(
-    r"(?:(?:oi|ol[aá])[,!. ]+)?(?:(?:eu )?quero (?:fazer )?(?:o |um )?)?"
+    r"teste[.! ]*|(?:(?:oi|ol[aá])[,!. ]+)?(?:(?:eu )?quero (?:fazer )?(?:o |um )?)?"
     r"teste(?: gr[aá]tis)?(?: d[ao])? loto ?ia[.! ]*",
     re.IGNORECASE,
 )

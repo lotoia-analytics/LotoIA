@@ -378,7 +378,12 @@ def process_whatsapp_webhook(
     )
     welcome = {"status": "prompt", "phone": phone, "message": UNREGISTERED_MESSAGE}
 
-    if (not client_status or ended_trial) and not awaiting_concurso and not _STRANGER_KEYWORDS.search(text):
+    if (
+        (not client_status or ended_trial)
+        and not awaiting_concurso
+        and not is_trial_request(text)
+        and not _STRANGER_KEYWORDS.search(text)
+    ):
         if first_contact:
             return welcome
         return {

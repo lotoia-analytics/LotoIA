@@ -33,5 +33,5 @@ export const FREE_TRIAL = { hours: 24, games: 2 } as const;
 
 /** O texto pronto precisa casar com is_trial_request, em src/lotoia/clients/free_trial.py. */
 export function freeTrialUrl(): string {
-  return `https://wa.me/${COMPANY.supportWhatsapp}?text=${encodeURIComponent("TESTE LotoIA")}`;
+  return `https://wa.me/${COMPANY.supportWhatsapp}?text=TESTE`;
 }

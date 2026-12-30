@@ -51,7 +51,7 @@ export function HowItWorks() {
         title="Comece pelo teste grátis"
         description={`O botão abre o WhatsApp com a mensagem pronta. É só enviar, e os ${FREE_TRIAL.games} jogos do teste chegam na conversa.`}
       >
-        <ClientMessage>TESTE LotoIA</ClientMessage>
+        <ClientMessage>TESTE</ClientMessage>
         <BotMessage>
           <strong>Seu teste grátis da LotoIA começou!</strong>
           <br />
