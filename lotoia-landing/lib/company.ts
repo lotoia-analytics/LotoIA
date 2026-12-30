@@ -29,7 +29,7 @@ export function supportWhatsappUrl(): string {
   return `https://wa.me/${COMPANY.supportWhatsapp}`;
 }
 
-export const FREE_TRIAL = { hours: 24, games: 10 } as const;
+export const FREE_TRIAL = { hours: 24, games: 2 } as const;
 
 /** O texto pronto precisa casar com is_trial_request, em src/lotoia/clients/free_trial.py. */
 export function freeTrialUrl(): string {

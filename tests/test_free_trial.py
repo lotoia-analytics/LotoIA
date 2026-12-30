@@ -103,17 +103,15 @@ def test_plain_teste_from_personal_contact_does_not_start_trial(db_path: Path) -
     assert sent == []
 
 
-def test_trial_delivers_five_then_five_more(db_path: Path) -> None:
+def test_trial_delivers_two_games_and_no_more(db_path: Path) -> None:
     result, sent = _say(db_path, "TESTE LotoIA")
     assert result["trial_started"] is True
-    assert len(result["games"]) == 5
-    assert "concurso 3861" in sent[0]
+    assert [len(game["numbers"]) for game in result["games"]] == [15, 15]
+    assert "2 jogos de 15 dezenas para o concurso 3861" in sent[0]
 
-    assert "5 jogos" in _say(db_path, "olá")[1][0]
-    assert _say(db_path, "8")[0]["error_code"] == "DAILY_LIMIT_PARTIAL"
-    assert _say(db_path, "5x20D")[0]["error_code"] == "FORMAT_NOT_ALLOWED"
-    assert len(_say(db_path, "5")[0]["games"]) == 5
+    assert "já recebeu os 2 jogos" in _say(db_path, "olá")[1][0]
     assert _say(db_path, "1")[0]["error_code"] == "DAILY_LIMIT_REACHED"
+    assert _say(db_path, "5x20D")[0]["error_code"] == "FORMAT_NOT_ALLOWED"
 
 
 def test_games_asked_after_the_draw_are_for_the_next_contest(
