@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
+
 from lotoia.database.database import DEFAULT_DATABASE_PATH, WhatsAppConversationState, get_session
 from lotoia.clients.phone_utils import canonical_brazil_phone, phone_lookup_candidates
 from lotoia.public.services import normalize_whatsapp
@@ -50,6 +52,26 @@ class WhatsAppStateRepository:
             session.commit()
             session.refresh(row)
             return self.get_state(normalized)
+
+    def claim_first_contact(self, phone: str) -> bool:
+        """True só na primeira vez que este número fala com o bot; a linha criada marca a conversa."""
+        normalized = self._normalize_phone(phone)
+        with get_session(self.db_path) as session:
+            known = (
+                session.query(WhatsAppConversationState.phone)
+                .filter(WhatsAppConversationState.phone.in_([normalized, *phone_lookup_candidates(phone)]))
+                .first()
+            )
+            if known is not None:
+                return False
+            session.add(WhatsAppConversationState(phone=normalized, state="initial"))
+            try:
+                session.commit()
+            except IntegrityError:
+                # Duas mensagens seguidas chegaram juntas; a outra já respondeu.
+                session.rollback()
+                return False
+        return True
 
     def reset_state(self, phone: str) -> dict[str, Any]:
         return self.set_state(phone, "initial")

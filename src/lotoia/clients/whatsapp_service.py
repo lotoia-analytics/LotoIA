@@ -371,7 +371,16 @@ def process_whatsapp_webhook(
 
     ended_trial = is_ended_trial(client_status)
 
+    # Quem chama pela primeira vez recebe as boas-vindas uma vez só, mesmo sem citar a LotoIA:
+    # o número também recebe conversas pessoais, e o robô não pode responder a cada mensagem delas.
+    first_contact = (
+        not client_status and bool(text) and not awaiting_concurso and state_repo.claim_first_contact(reply_phone)
+    )
+    welcome = {"status": "prompt", "phone": phone, "message": UNREGISTERED_MESSAGE}
+
     if (not client_status or ended_trial) and not awaiting_concurso and not _STRANGER_KEYWORDS.search(text):
+        if first_contact:
+            return welcome
         return {
             "status": "ignored",
             "reason": "unregistered_without_keyword",
@@ -379,6 +388,8 @@ def process_whatsapp_webhook(
         }
 
     if (not client_status or ended_trial) and not is_trial_request(text) and is_pool_member(phone, db_path):
+        if first_contact:
+            return welcome
         # O amigo que comenta o bolão fala com o dono; o robô não entra na conversa.
         return {"status": "ignored", "reason": "pool_member", "phone": phone}
 
@@ -556,7 +567,7 @@ def process_whatsapp_webhook(
             "status": "error",
             "error_code": validation.error_code,
             "phone": phone,
-            "message": validation.message,
+            "message": UNREGISTERED_MESSAGE if validation.error_code == "CLIENT_NOT_FOUND" else validation.message,
         }
 
     try:

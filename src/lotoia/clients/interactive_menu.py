@@ -3,7 +3,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from lotoia.clients.constants import DEFAULT_PLAN_ID, LEGACY_PLANS, PLANS, SUBSCRIBE_LINE, VALID_QUANTITIES
+from lotoia.clients.constants import (
+    DEFAULT_PLAN_ID,
+    LEGACY_PLANS,
+    OFFICIAL_LANDING_URL,
+    PLANS,
+    SUBSCRIBE_LINE,
+    VALID_QUANTITIES,
+)
 from lotoia.clients.message_parser import parse_whatsapp_message
 
 MENU_QUANTITIES = (5, 10, 20, 30)
@@ -11,10 +18,13 @@ FIXED_MENU_QUANTITIES = (5, 10, 20)
 
 HELP_MESSAGE = "Quantos jogos você quer gerar hoje?"
 
+# Boas-vindas a quem ainda não é cliente.
 UNREGISTERED_MESSAGE = (
-    "Número não cadastrado.\n"
-    f"{SUBSCRIBE_LINE}\n\n"
-    "Quer testar grátis por 1 dia? Responda *TESTE LotoIA*."
+    "👋 Olá! Seja bem-vindo(a) à *LotoIA*.\n\n"
+    "Eu gero jogos da Lotofácil com base na estatística dos concursos e mando tudo por aqui, no WhatsApp.\n\n"
+    "🎁 Quer testar grátis por 1 dia? Responda *TESTE LotoIA*.\n"
+    f"✅ {SUBSCRIBE_LINE}\n\n"
+    f"Conheça a LotoIA: {OFFICIAL_LANDING_URL}"
 )
 
 _PENDING_QUANTITY: dict[str, int] = {}
