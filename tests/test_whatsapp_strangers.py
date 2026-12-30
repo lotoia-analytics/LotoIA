@@ -108,7 +108,7 @@ def test_subscriber_greeting_still_gets_menu(db_path: Path) -> None:
     assert "LotoIA" in evolution.sent[0][1]
 
 
-BOT_JID = "5566992358330@s.whatsapp.net"
+BOT_JID = "5566996870388@s.whatsapp.net"
 HIDDEN_JID = "69385314111689@lid"
 
 

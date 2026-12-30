@@ -5,7 +5,13 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from lotoia.clients.constants import OFFICIAL_LANDING_HOST, PLAN_PRICE_LABEL, SUBSCRIBE_LINE, VALID_QUANTITIES
+from lotoia.clients.constants import (
+    BLOCKED_MESSAGE,
+    OFFICIAL_LANDING_HOST,
+    PLAN_PRICE_LABEL,
+    SUBSCRIBE_LINE,
+    VALID_QUANTITIES,
+)
 from lotoia.clients.free_trial import TRIAL_ENDED_MESSAGE, TRIAL_GAMES_USED_MESSAGE, is_trial_client
 from lotoia.clients.interactive_menu import is_format_allowed_for_client
 from lotoia.clients.plan_entitlements import (
@@ -74,7 +80,7 @@ def validate_request(
             return ValidationResult(
                 ok=False,
                 error_code="CLIENT_BLOCKED",
-                message="Seu acesso está bloqueado. Entre em contato com o suporte.",
+                message=BLOCKED_MESSAGE,
                 client=client,
             )
         return ValidationResult(

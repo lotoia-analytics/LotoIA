@@ -13,12 +13,14 @@ from typing import Any
 
 from lotoia.clients.asaas_client import AsaasClient, AsaasError, PixCharge
 from lotoia.clients.constants import (
+    BLOCKED_MESSAGE,
     DAILY_LIMIT,
     DEFAULT_PLAN_ID,
     OFFICIAL_LANDING_HOST,
     OFFICIAL_LANDING_URL,
     PLAN_PRICE_LABEL,
     PLANS,
+    SUPPORT_WHATSAPP_DISPLAY,
 )
 from lotoia.clients.cpf_cnpj import is_valid_cpf_cnpj
 from lotoia.clients.free_trial import is_trial_request
@@ -69,8 +71,7 @@ NOT_PAID_YET_MESSAGE = (
     "Responda *PAGUEI* de novo daqui a pouco. Para receber o código outra vez, responda *ASSINAR*."
 )
 ALREADY_ACTIVE_MESSAGE = "✅ Esse pagamento já foi confirmado e o seu plano foi liberado.\n\nMande *olá* para pedir seus jogos."
-BLOCKED_MESSAGE = "Seu acesso está bloqueado. Entre em contato com o suporte."
-FOREIGN_PHONE_MESSAGE = f"Por aqui só consigo assinar números do Brasil. Fale com o suporte em {OFFICIAL_LANDING_HOST}."
+FOREIGN_PHONE_MESSAGE = f"Por aqui só consigo assinar números do Brasil. Fale com o suporte: {SUPPORT_WHATSAPP_DISPLAY}."
 
 
 def _normalize(text: str) -> str:

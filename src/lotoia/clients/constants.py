@@ -47,5 +47,9 @@ TRIAL_GAMES_TOTAL = 2
 OFFICIAL_LANDING_HOST = "www.lotoia.chat"
 OFFICIAL_LANDING_URL = f"https://{OFFICIAL_LANDING_HOST}"
 WELCOME_IMAGE_URL = f"{OFFICIAL_LANDING_URL}/lotoia-previa.png"
-TRIAL_LINK = "https://wa.me/5566992358330?text=TESTE"
+# O bot e o suporte usam números diferentes. Manter iguais aos de lotoia-landing/lib/company.ts.
+BOT_WHATSAPP = "5566996870388"
+SUPPORT_WHATSAPP_DISPLAY = "(66) 99235-8330"
+TRIAL_LINK = f"https://wa.me/{BOT_WHATSAPP}?text=TESTE"
+BLOCKED_MESSAGE = f"Seu acesso está bloqueado. Fale com o suporte: {SUPPORT_WHATSAPP_DISPLAY}."
 SUBSCRIBE_LINE = f"Para assinar por {PLAN_PRICE_LABEL}, responda *ASSINAR*."
