@@ -72,7 +72,8 @@ export function HowItWorks() {
         <BotMessage>
           {EXAMPLE_GAMES.map((game, index) => (
             <span key={index} className="mt-1.5 block first:mt-0">
-              <strong>Jogo {formatNumber(index + 1)}:</strong> {formatNumbers(game)}
+              <strong className="block">Jogo {formatNumber(index + 1)}:</strong>
+              {formatNumbers(game)}
             </span>
           ))}
         </BotMessage>
