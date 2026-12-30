@@ -1,0 +1,54 @@
+name: limpar-cadastros-bot
+
+# Apaga os cadastros do bot feitos ate 30/12/2026 (scripts/ops/limpar_cadastros_bot.py).
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "simular desfaz tudo no fim; aplicar apaga sem volta"
+        required: true
+        default: simular
+        type: choice
+        options: [simular, aplicar]
+      escopo:
+        description: "bot, ou tambem os contatos de teste do site e do painel"
+        required: true
+        default: bot
+        type: choice
+        options: [bot, bot-e-testes]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: limpar-cadastros-bot
+
+jobs:
+  limpar:
+    # Somente o dono do repositorio, e somente com o codigo revisado da main.
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install --quiet -r requirements.txt
+
+      - name: Clean bot records
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          LOTOIA_CLOUD_ONLY: "1"
+          MODO: ${{ inputs.modo }}
+          ESCOPO: ${{ inputs.escopo }}
+        run: python scripts/ops/limpar_cadastros_bot.py "$MODO" "$ESCOPO"
