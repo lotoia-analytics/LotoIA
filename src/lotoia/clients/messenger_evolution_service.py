@@ -100,7 +100,7 @@ class MessengerEvolutionService:
             )
             formatted_numbers = " ".join(f"{number:02d}" for number in numbers)
             formato_label = int(game.get("formato_cartao") or formato)
-            lines.append(f"Jogo {index:02d} ({formato_label}D): {formatted_numbers}")
+            lines.append(f"Jogo {index:02d} ({formato_label}D):\n{formatted_numbers}")
         lines.extend(["", *WHATSAPP_GAMES_FOOTER_LINES])
         return "\n".join(lines)
 

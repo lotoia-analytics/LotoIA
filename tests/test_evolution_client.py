@@ -38,7 +38,11 @@ def test_evolution_client_send_text_success() -> None:
     assert len(session.calls) == 1
     assert session.calls[0]["url"] == "https://evolution.example.app/message/sendText/lotoia-main"
     assert session.calls[0]["headers"]["apikey"] == "secret-key"
-    assert session.calls[0]["json"] == {"number": "5511999999999", "text": "Olá"}
+    assert session.calls[0]["json"] == {
+        "number": "5511999999999",
+        "text": "Olá",
+        "linkPreview": False,
+    }
 
 
 def test_evolution_client_send_text_retries_once() -> None:
@@ -72,7 +76,7 @@ def test_evolution_client_send_games_formats_message() -> None:
     assert client.send_games("5511999999999", games, 15) is True
     sent_text = session.calls[0]["json"]["text"]
     assert "🎯 *Seus jogos LotoIA — 15D*" in sent_text
-    assert "Jogo 01: 01 02 03 04 09 10 11 12 13 18 20 22 23 24 25" in sent_text
+    assert "Jogo 01:\n01 02 03 04 09 10 11 12 13 18 20 22 23 24 25" in sent_text
     assert "✅ Gerado com estatística estrutural" in sent_text
     assert "⚠️ Jogue com responsabilidade" in sent_text
 

@@ -15,7 +15,7 @@ def test_format_games_whatsapp_message_uses_institutional_footer() -> None:
     )
 
     assert "🎯 *Seus jogos LotoIA — 15D*" in message
-    assert "Jogo 01: 02 03 04 05 08 09 10 12 14 15 16 18 21 22 25" in message
+    assert "Jogo 01:\n02 03 04 05 08 09 10 12 14 15 16 18 21 22 25" in message
     assert "✅ Gerado com estatística estrutural" in message
     assert "⚠️ Jogue com responsabilidade" in message
     assert "Boa sorte" not in message
@@ -32,5 +32,5 @@ def test_format_games_whatsapp_message_dual_format_header() -> None:
     )
 
     assert "🎯 *Seus jogos LotoIA — 15D e 16D*" in message
-    assert "Jogo 01 (15D):" in message
+    assert "Jogo 01 (15D):\n" in message
     assert "⚠️ Jogue com responsabilidade" in message

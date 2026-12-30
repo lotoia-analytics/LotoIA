@@ -228,9 +228,9 @@ def format_games_whatsapp_message(
         formatted_numbers = " ".join(f"{number:02d}" for number in numbers)
         formato_label = int(game.get("formato_cartao") or targets[0][0])
         if len(targets) > 1:
-            lines.append(f"Jogo {index:02d} ({formato_label}D): {formatted_numbers}")
+            lines.append(f"Jogo {index:02d} ({formato_label}D):\n{formatted_numbers}")
         else:
-            lines.append(f"Jogo {index:02d}: {formatted_numbers}")
+            lines.append(f"Jogo {index:02d}:\n{formatted_numbers}")
     lines.extend(["", *WHATSAPP_GAMES_FOOTER_LINES])
     return "\n".join(lines)
 

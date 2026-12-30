@@ -174,7 +174,7 @@ class EvolutionApiClient:
                 for number in game.get("numbers", []) or game.get("final_card_numbers", [])
             )
             formatted_numbers = " ".join(f"{number:02d}" for number in numbers)
-            lines.append(f"Jogo {index:02d}: {formatted_numbers}")
+            lines.append(f"Jogo {index:02d}:\n{formatted_numbers}")
         lines.extend(["", *WHATSAPP_GAMES_FOOTER_LINES])
         return "\n".join(lines)
 
