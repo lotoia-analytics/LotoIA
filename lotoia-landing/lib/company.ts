@@ -34,7 +34,7 @@ export function supportWhatsappUrl(): string {
 
 export const FREE_TRIAL = { hours: 24, games: 2 } as const;
 
-/** O texto pronto precisa casar com is_trial_request, em src/lotoia/clients/free_trial.py. */
+/** Abre com uma saudação: o bot se apresenta, e a pessoa responde TESTE. Manter igual a TRIAL_LINK. */
 export function freeTrialUrl(): string {
-  return `https://wa.me/${COMPANY.botWhatsapp}?text=TESTE`;
+  return `https://wa.me/${COMPANY.botWhatsapp}?text=${encodeURIComponent("Olá, quero conhecer a LotoIA")}`;
 }

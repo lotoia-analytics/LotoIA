@@ -100,7 +100,8 @@ pagamento.
 - Depois de cinco falhas, o envio daquela pessoa para até o "Tentar de novo". Trocar o número
   manda as mensagens de novo.
 - O bot não responde aos participantes que citam a Lotofácil, para não entrar na conversa com
-  o dono. "TESTE LotoIA" e "ASSINAR" continuam valendo.
+  o dono. A primeira mensagem de cada pessoa recebe as boas-vindas; "TESTE" e "ASSINAR"
+  continuam valendo.
 - As tabelas `pools` e `pool_members` são criadas quando o serviço sobe.
 
 ## Lotofácil Turbo

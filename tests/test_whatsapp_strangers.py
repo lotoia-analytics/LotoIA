@@ -141,7 +141,9 @@ def test_hidden_number_uses_the_phone_when_it_comes(db_path: Path, field: str) -
 
 @pytest.mark.parametrize("text", ["TESTE LotoIA", "assinar"])
 def test_hidden_number_is_never_registered(db_path: Path, text: str) -> None:
-    _, evolution = _receive_hidden(db_path, text, f"cad-{text}")
+    _, first = _receive_hidden(db_path, text, f"cad1-{text}")
+    assert "bem-vindo(a)" in first.sent[0][1]
+    _, evolution = _receive_hidden(db_path, text, f"cad2-{text}")
     assert evolution.sent[0][0] == HIDDEN_JID
     assert "não me mostrou o seu número" in evolution.sent[0][1]
     assert ClientRepository(db_path).get_by_phone("69385314111689") is None

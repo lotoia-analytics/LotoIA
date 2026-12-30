@@ -50,6 +50,6 @@ WELCOME_IMAGE_URL = f"{OFFICIAL_LANDING_URL}/lotoia-previa.png"
 # O bot e o suporte usam números diferentes. Manter iguais aos de lotoia-landing/lib/company.ts.
 BOT_WHATSAPP = "5566996870388"
 SUPPORT_WHATSAPP_DISPLAY = "(66) 99235-8330"
-TRIAL_LINK = f"https://wa.me/{BOT_WHATSAPP}?text=TESTE"
+TRIAL_LINK = f"https://wa.me/{BOT_WHATSAPP}?text=Ol%C3%A1%2C%20quero%20conhecer%20a%20LotoIA"
 BLOCKED_MESSAGE = f"Seu acesso está bloqueado. Fale com o suporte: {SUPPORT_WHATSAPP_DISPLAY}."
 SUBSCRIBE_LINE = f"Para assinar por {PLAN_PRICE_LABEL}, responda *ASSINAR*."
