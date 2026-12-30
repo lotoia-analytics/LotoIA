@@ -16,7 +16,7 @@ from lotoia.clients.evolution_client import (
     EvolutionApiClient,
     GENERATION_ERROR_MESSAGE,
 )
-from lotoia.clients.constants import TRIAL_GAMES_TOTAL
+from lotoia.clients.constants import TRIAL_GAMES_TOTAL, WELCOME_IMAGE_URL
 from lotoia.clients.free_trial import (
     TRIAL_ENDED_MESSAGE,
     TRIAL_UNAVAILABLE_MESSAGE,
@@ -31,6 +31,7 @@ from lotoia.clients.free_trial import (
 from lotoia.clients.game_expansion import expand_generation_games_for_format
 from lotoia.clients.interactive_menu import (
     HELP_MESSAGE,
+    HIDDEN_NUMBER_MESSAGE,
     UNREGISTERED_MESSAGE,
     build_custom_quantity_prompt,
     build_format_more_menu_bundle,
@@ -49,7 +50,7 @@ from lotoia.clients.interactive_menu import (
 from lotoia.clients.message_parser import parse_whatsapp_message
 from lotoia.clients.draw_schedule import resolve_open_contest
 from lotoia.clients.result_conference_service import ResultConferenceService, parse_contest_number
-from lotoia.clients.subscription import SubscriptionFlow
+from lotoia.clients.subscription import SubscriptionFlow, is_subscribe_request
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.clients.repository import ClientRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
@@ -83,26 +84,23 @@ def _remember_message_id(message_id: str, *, phone: str = "", text: str = "") ->
     return False
 
 
-def _resolve_evolution_sender_jid(
-    key: dict[str, Any],
-    data: dict[str, Any],
-    payload: dict[str, Any],
-) -> str:
-    """Prefer real @s.whatsapp.net JID over WhatsApp @lid identifiers."""
-    remote_jid = str(key.get("remoteJid") or "")
-    remote_jid_alt = str(key.get("remoteJidAlt") or "")
-    if "@lid" in remote_jid and remote_jid_alt:
-        return remote_jid_alt
-    if "@s.whatsapp.net" in remote_jid:
-        return remote_jid
-    if remote_jid_alt:
-        return remote_jid_alt
-    for candidate in (data.get("remoteJid"), payload.get("sender"), data.get("sender")):
-        if candidate:
-            candidate_jid = str(candidate)
-            if "@lid" not in candidate_jid or remote_jid_alt:
-                return remote_jid_alt or candidate_jid
-    return remote_jid
+def _resolve_evolution_sender_jid(key: dict[str, Any], data: dict[str, Any]) -> str:
+    """Prefer real @s.whatsapp.net JID over WhatsApp @lid identifiers.
+
+    O campo `sender` do envelope é o número do próprio bot, nunca o de quem escreveu.
+    """
+    candidates = [
+        str(candidate or "")
+        for candidate in (
+            key.get("remoteJid"),
+            key.get("remoteJidAlt"),
+            key.get("senderPn"),
+            data.get("remoteJid"),
+            data.get("sender"),
+        )
+    ]
+    with_phone = [candidate for candidate in candidates if candidate and "@lid" not in candidate]
+    return next(iter(with_phone or filter(None, candidates)), "")
 
 
 def _normalize_evolution_data(payload: dict[str, Any]) -> dict[str, Any]:
@@ -170,10 +168,11 @@ def extract_evolution_payload(payload: dict[str, Any]) -> dict[str, Any]:
     data = _normalize_evolution_data(payload)
     key = dict(data.get("key") or {})
     from_me = bool(key.get("fromMe") or data.get("fromMe") or payload.get("fromMe"))
-    remote_jid = _resolve_evolution_sender_jid(key, data, payload)
-    phone = re.sub(r"\D", "", remote_jid.split("@", maxsplit=1)[0])
-    if not phone:
-        phone = re.sub(r"\D", "", str(payload.get("sender") or data.get("sender") or data.get("number") or ""))
+    remote_jid = _resolve_evolution_sender_jid(key, data)
+    hidden_jid = remote_jid if remote_jid.endswith("@lid") else ""
+    phone = "" if hidden_jid else re.sub(r"\D", "", remote_jid.split("@", maxsplit=1)[0])
+    if not phone and not hidden_jid:
+        phone = re.sub(r"\D", "", str(data.get("number") or ""))
     message = dict(data.get("message") or {})
     is_poll_update = bool(message.get("pollUpdateMessage"))
     list_reply = dict(message.get("listResponseMessage") or {})
@@ -196,6 +195,7 @@ def extract_evolution_payload(payload: dict[str, Any]) -> dict[str, Any]:
     )
     return {
         "phone": phone,
+        "hidden_jid": hidden_jid,
         "text": str(text).strip(),
         "selection_id": selection_id,
         "message_id": message_id,
@@ -345,13 +345,17 @@ def process_whatsapp_webhook(
             "phone": phone,
         }
 
-    if message_id and _remember_message_id(message_id, phone=phone, text=text):
+    hidden_jid = str(extracted.get("hidden_jid") or "")
+    if message_id and _remember_message_id(message_id, phone=phone or hidden_jid, text=text):
         return {
             "status": "ignored",
             "reason": "duplicate_message",
             "message_id": message_id,
             "phone": phone,
         }
+
+    if hidden_jid:
+        return _reply_to_hidden_number(hidden_jid, text, db_path=db_path)
 
     if not phone:
         return {"status": "error", "error_code": "INVALID_PAYLOAD", "message": "Telefone não identificado no payload."}
@@ -376,7 +380,7 @@ def process_whatsapp_webhook(
     first_contact = (
         not client_status and bool(text) and not awaiting_concurso and state_repo.claim_first_contact(reply_phone)
     )
-    welcome = {"status": "prompt", "phone": phone, "message": UNREGISTERED_MESSAGE}
+    welcome = {"status": "prompt", "phone": phone, "message": UNREGISTERED_MESSAGE, "first_contact": reply_phone}
 
     if (
         (not client_status or ended_trial)
@@ -592,6 +596,23 @@ def process_whatsapp_webhook(
         }
 
 
+def _reply_to_hidden_number(jid: str, text: str, *, db_path: Path) -> dict[str, Any]:
+    """Às vezes o WhatsApp manda só um código (@lid) no lugar do telefone.
+
+    Dá para responder à conversa, mas não para cadastrar: o código não é um número de telefone.
+    """
+    logger.warning("WHATSAPP_HIDDEN_NUMBER jid=%s", jid)
+    if is_trial_request(text) or is_subscribe_request(text):
+        return {"status": "prompt", "phone": jid, "message": HIDDEN_NUMBER_MESSAGE}
+    contact = f"m:lid:{re.sub(r'[^0-9]', '', jid)}"
+    first_contact = bool(text) and WhatsAppStateRepository(db_path).claim_first_contact(contact)
+    if first_contact:
+        return {"status": "prompt", "phone": jid, "message": UNREGISTERED_MESSAGE, "first_contact": contact}
+    if _STRANGER_KEYWORDS.search(text):
+        return {"status": "prompt", "phone": jid, "message": UNREGISTERED_MESSAGE}
+    return {"status": "ignored", "reason": "unregistered_without_keyword", "phone": jid}
+
+
 def _start_trial(*, phone: str, db_path: Path) -> dict[str, Any]:
     client = start_trial(phone, db_path=db_path)
     if client is None:
@@ -699,7 +720,7 @@ def get_client_status(phone: str, *, db_path: Path = DEFAULT_DATABASE_PATH) -> d
 
 
 def _send_text_with_phone_fallback(client: EvolutionApiClient, phone: str, message: str) -> bool:
-    candidates = phone_lookup_candidates(phone) if phone else []
+    candidates = phone_lookup_candidates(phone) if phone and not phone.endswith("@lid") else []
     ordered = list(dict.fromkeys([*candidates, phone]))
     for candidate in ordered:
         if not candidate:
@@ -751,6 +772,11 @@ def deliver_whatsapp_webhook(
             delivered = client.send_menu_bundle(phone, dict(result.get("menu_bundle") or {}))
             if not delivered and str(result.get("message") or "").strip():
                 delivered = _send_text_with_phone_fallback(client, phone, str(result.get("message") or ""))
+        elif phone and response_message == UNREGISTERED_MESSAGE:
+            # Boas-vindas com a logo; se a imagem falhar, vai só o texto.
+            delivered = client.send_image(phone, WELCOME_IMAGE_URL, response_message) or _send_text_with_phone_fallback(
+                client, phone, response_message
+            )
         elif phone and str(result.get("message") or "").strip():
             delivered = _send_text_with_phone_fallback(client, phone, str(result.get("message") or ""))
         if not delivered and phone and status in {"ok", "menu", "menu_confirm", "menu_format", "error", "prompt"}:
@@ -771,6 +797,10 @@ def deliver_whatsapp_webhook(
     except Exception as exc:  # noqa: BLE001 - webhook must remain stable
         delivery_error = str(exc)
         logger.exception("EVOLUTION_ERROR during delivery for phone=%s: %s", phone, exc)
+
+    if not delivered and result.get("first_contact"):
+        # Sem isto, uma falha de envio deixaria a pessoa sem as boas-vindas para sempre.
+        WhatsAppStateRepository(db_path).release_first_contact(str(result["first_contact"]))
 
     result["delivered"] = delivered
     if delivery_error:

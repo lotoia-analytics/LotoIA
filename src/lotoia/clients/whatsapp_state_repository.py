@@ -73,6 +73,15 @@ class WhatsAppStateRepository:
                 return False
         return True
 
+    def release_first_contact(self, phone: str) -> None:
+        """A boas-vindas não saiu: a próxima mensagem desta pessoa conta de novo como a primeira."""
+        with get_session(self.db_path) as session:
+            session.query(WhatsAppConversationState).filter(
+                WhatsAppConversationState.phone == self._normalize_phone(phone),
+                WhatsAppConversationState.state == "initial",
+            ).delete()
+            session.commit()
+
     def reset_state(self, phone: str) -> dict[str, Any]:
         return self.set_state(phone, "initial")
 

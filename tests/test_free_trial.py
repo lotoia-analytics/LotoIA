@@ -24,6 +24,9 @@ class _Evolution:
         self.ok = ok
         self.sent: list[str] = []
 
+    def send_image(self, phone: str, image_url: str, caption: str) -> bool:
+        return self.send_text(phone, caption)
+
     def send_text(self, phone: str, message: str) -> bool:
         if self.ok:
             self.sent.append(message)
