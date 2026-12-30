@@ -9,11 +9,13 @@ import pytest
 
 from lotoia.clients.free_trial import close_finished_trials, is_trial_request
 from lotoia.clients.repository import ClientRepository
+from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.clients.whatsapp_service import deliver_whatsapp_webhook
 from lotoia.database.contest_repository import ContestRepository
 from lotoia.database.database import LotoiaClient, create_database, get_session
 
 PHONE = "556599990001"  # celular sem o nono dígito, como o WhatsApp costuma mostrar
+NEW_PHONE = "5511988887777"
 DRAW = [f"{number:02d}" for number in range(1, 16)]
 
 
@@ -55,6 +57,8 @@ def db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "lotoia.clients.whatsapp_service.generate_ranked_games",
         lambda *, total_games, **_: [{"numbers": list(range(1, 16))} for _ in range(total_games)],
     )
+    # Quem pede o teste já recebeu a apresentação; NEW_PHONE nunca falou com o bot.
+    WhatsAppStateRepository(path).claim_first_contact(PHONE)
     return path
 
 
@@ -98,16 +102,19 @@ def test_other_phrases_do_not_start_trial(text: str) -> None:
     assert not is_trial_request(text)
 
 
-def test_single_word_starts_trial_even_after_the_welcome(db_path: Path) -> None:
-    assert "*TESTE*" in _say(db_path, "oi")[1][0]
-    result, sent = _say(db_path, "TESTE")
+@pytest.mark.parametrize("first", ["oi", "bom dia", "teste", "TESTE LotoIA", "Olá, quero conhecer a LotoIA"])
+def test_first_message_gets_the_welcome_and_then_teste_starts_the_trial(db_path: Path, first: str) -> None:
+    result, sent = _say(db_path, first, phone=NEW_PHONE)
+    assert "trial_started" not in result
+    assert len(sent) == 1 and "bem-vindo(a)" in sent[0] and "*TESTE*" in sent[0]
+
+    result, sent = _say(db_path, "teste", phone=NEW_PHONE)
     assert result["trial_started"] is True
     assert len(result["games"]) == 2
     assert "bem-vindo(a)" not in sent[0]
 
 
 def test_sentence_with_teste_does_not_start_trial(db_path: Path) -> None:
-    _say(db_path, "oi")
     result, sent = _say(db_path, "fiz um teste ontem")
     assert result["status"] == "ignored"
     assert sent == []
