@@ -27,6 +27,12 @@ UNREGISTERED_MESSAGE = (
     f"Conheça a LotoIA: {OFFICIAL_LANDING_URL}"
 )
 
+HIDDEN_NUMBER_MESSAGE = (
+    "O WhatsApp não me mostrou o seu número, e sem ele não consigo liberar os jogos por aqui.\n\n"
+    "Espere alguns minutos e mande de novo. "
+    f"Se continuar assim, assine em {OFFICIAL_LANDING_URL}"
+)
+
 _PENDING_QUANTITY: dict[str, int] = {}
 _PENDING_QUICK_OPTIONS: dict[str, list[tuple[str, str]]] = {}
 _AWAITING_CUSTOM_QUANTITY: dict[str, int] = {}

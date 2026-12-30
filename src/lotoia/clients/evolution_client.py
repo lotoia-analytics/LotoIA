@@ -51,7 +51,9 @@ class EvolutionApiClient:
             self.last_error_message = "Evolution API não configurada (EVOLUTION_API_URL/API_KEY/INSTANCE_NAME)."
             logger.error("EVOLUTION_ERROR: %s", self.last_error_message)
             return False
-        normalized_phone = re.sub(r"\D", "", str(phone or ""))
+        # O código @lid não é telefone: a Evolution só o entende com o sufixo.
+        is_hidden_number = str(phone or "").endswith("@lid")
+        normalized_phone = str(phone) if is_hidden_number else re.sub(r"\D", "", str(phone or ""))
         if not normalized_phone or not str(message or "").strip():
             self.last_error_message = "Telefone ou mensagem inválidos para envio Evolution API."
             logger.error("EVOLUTION_ERROR: %s", self.last_error_message)
@@ -230,10 +232,37 @@ class EvolutionApiClient:
         body = {
             "number": phone,
             "text": message,
+            # A Evolution monta a prévia do link como vídeo, com um botão de play no lugar da logo.
+            "linkPreview": False,
         }
         return self._post_json(url, body, headers)
 
-    def _post_json(self, url: str, body: dict[str, Any], headers: dict[str, str]) -> bool:
+    def send_image(self, phone: str, image_url: str, caption: str) -> bool:
+        """Uma tentativa só, com mais prazo: repetir um envio lento entregaria a imagem duas vezes."""
+        if not self.is_configured:
+            self.last_error_message = "Evolution API não configurada (EVOLUTION_API_URL/API_KEY/INSTANCE_NAME)."
+            return False
+        number = str(phone) if str(phone).endswith("@lid") else re.sub(r"\D", "", str(phone or ""))
+        if not number:
+            self.last_error_message = "Telefone inválido para envio de imagem Evolution API."
+            return False
+        return self._post_json(
+            f"{self.base_url}/message/sendMedia/{self.instance}",
+            {
+                "number": number,
+                "mediatype": "image",
+                "mimetype": "image/png",
+                "fileName": "lotoia.png",
+                "media": image_url,
+                "caption": caption,
+            },
+            {"apikey": self.api_key, "Content-Type": "application/json"},
+            timeout_seconds=max(self.timeout_seconds, 30.0),
+        )
+
+    def _post_json(
+        self, url: str, body: dict[str, Any], headers: dict[str, str], *, timeout_seconds: float | None = None
+    ) -> bool:
         self.last_request_url = url
         self.last_http_status = None
         self.last_error_message = ""
@@ -242,7 +271,7 @@ class EvolutionApiClient:
                 url,
                 json=body,
                 headers=headers,
-                timeout=self.timeout_seconds,
+                timeout=timeout_seconds or self.timeout_seconds,
             )
             self.last_http_status = int(response.status_code)
             if 200 <= self.last_http_status < 300:

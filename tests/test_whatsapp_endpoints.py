@@ -98,6 +98,9 @@ class _FakeEvolutionClient:
     def is_configured(self) -> bool:
         return True
 
+    def send_image(self, phone: str, image_url: str, caption: str) -> bool:
+        return self.send_text(phone, caption)
+
     def send_text(self, phone: str, message: str) -> bool:
         if self.should_fail:
             self.last_error_message = "simulated failure"

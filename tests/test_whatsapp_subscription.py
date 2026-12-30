@@ -26,6 +26,9 @@ class _Evolution:
     def __init__(self) -> None:
         self.sent: list[str] = []
 
+    def send_image(self, phone: str, image_url: str, caption: str) -> bool:
+        return self.send_text(phone, caption)
+
     def send_text(self, phone: str, message: str) -> bool:
         self.sent.append(message)
         return True
