@@ -1,4 +1,4 @@
-"""O bot só fala em conversas particulares e com assinantes ou interessados."""
+"""O bot só fala em particular; quem não é cliente recebe as boas-vindas uma vez."""
 
 from __future__ import annotations
 
@@ -53,17 +53,45 @@ def test_groups_and_broadcasts_are_ignored(db_path: Path, jid: str) -> None:
 
 
 @pytest.mark.parametrize("text", ["bom dia", "olá", "vou pagar 1500 amanhã", "resultado"])
-def test_stranger_without_keyword_gets_no_reply(db_path: Path, text: str) -> None:
-    result, evolution = _receive(db_path, "5511888887777@s.whatsapp.net", text, f"s-{text}")
+def test_stranger_is_welcomed_only_once(db_path: Path, text: str) -> None:
+    jid = "5511888887777@s.whatsapp.net"
+    _, first = _receive(db_path, jid, text, f"s1-{text}")
+    assert len(first.sent) == 1
+    assert "bem-vindo(a)" in first.sent[0][1]
+    assert "https://www.lotoia.chat" in first.sent[0][1]
+
+    result, second = _receive(db_path, jid, text, f"s2-{text}")
+    assert result["status"] == "ignored"
+    assert second.sent == []
+
+
+def test_welcome_is_not_repeated_without_the_ninth_digit(db_path: Path) -> None:
+    _receive(db_path, "5511988887777@s.whatsapp.net", "oi", "n1")
+    result, evolution = _receive(db_path, "551188887777@s.whatsapp.net", "tudo bem?", "n2")
     assert result["status"] == "ignored"
     assert evolution.sent == []
 
 
+def test_message_without_text_gets_no_welcome(db_path: Path) -> None:
+    result, evolution = _receive(db_path, "5511888887777@s.whatsapp.net", "", "vazio")
+    assert result["status"] == "ignored"
+    assert evolution.sent == []
+
+
+def test_stranger_asking_for_games_gets_welcome(db_path: Path) -> None:
+    _, evolution = _receive(db_path, "5511888887777@s.whatsapp.net", "10 jogos lotofácil", "pedido")
+    assert "bem-vindo(a)" in evolution.sent[0][1]
+
+
 @pytest.mark.parametrize("text", ["Quero saber da LotoIA", "tem lotofácil?", "loto facil"])
-def test_stranger_with_keyword_gets_subscribe_hint(db_path: Path, text: str) -> None:
+def test_stranger_with_keyword_gets_welcome(db_path: Path, text: str) -> None:
     _, evolution = _receive(db_path, "5511888887777@s.whatsapp.net", text, f"k-{text}")
     assert len(evolution.sent) >= 1
-    assert "responda *ASSINAR*" in evolution.sent[0][1]
+    welcome = evolution.sent[0][1]
+    assert "bem-vindo(a)" in welcome
+    assert "https://www.lotoia.chat" in welcome
+    assert "*TESTE LotoIA*" in welcome
+    assert "responda *ASSINAR*" in welcome
 
 
 def test_subscriber_greeting_still_gets_menu(db_path: Path) -> None:

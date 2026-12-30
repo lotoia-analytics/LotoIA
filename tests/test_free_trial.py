@@ -94,7 +94,10 @@ def test_other_phrases_do_not_start_trial(text: str) -> None:
     assert not is_trial_request(text)
 
 
-def test_plain_teste_from_personal_contact_gets_no_reply(db_path: Path) -> None:
+def test_plain_teste_from_personal_contact_does_not_start_trial(db_path: Path) -> None:
+    result, sent = _say(db_path, "teste")
+    assert "trial_started" not in result
+    assert len(sent) == 1 and "bem-vindo(a)" in sent[0]
     result, sent = _say(db_path, "teste")
     assert result["status"] == "ignored"
     assert sent == []

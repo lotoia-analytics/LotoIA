@@ -166,7 +166,9 @@ def test_active_subscriber_renews_and_keeps_paid_days(db_path: Path, asaas: _Fak
 @pytest.mark.parametrize(
     "text", ["renovar", "quero assinar", "vou assinar o contrato amanhã", "paguei", "cancelar", "Maria da Silva"]
 )
-def test_personal_conversations_get_no_reply(db_path: Path, text: str) -> None:
+def test_personal_conversations_get_only_the_welcome(db_path: Path, text: str) -> None:
+    welcome = _say(db_path, text)
+    assert len(welcome) == 1 and "bem-vindo(a)" in welcome[0]
     assert _say(db_path, text) == []
 
 

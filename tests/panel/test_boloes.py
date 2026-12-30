@@ -264,6 +264,18 @@ def test_bot_stays_out_of_the_friends_chat(client: TestClient, pool: str, db_pat
     assert says("ganhamos na lotofácil?", "bolao-2")["reason"] == "pool_member"
 
 
+def test_friend_is_welcomed_once(client: TestClient, pool: str, db_path: Path) -> None:  # noqa: F811
+    _fill_and_close(client, pool)
+
+    def says(message_id: str) -> dict:
+        key = {"remoteJid": "556599990001@s.whatsapp.net", "fromMe": False, "id": message_id}
+        payload = {"event": "messages.upsert", "data": {"key": key, "message": {"conversation": "ganhamos na lotofácil?"}}}
+        return process_whatsapp_webhook(payload, db_path=db_path)
+
+    assert "bem-vindo(a)" in says("amigo-1")["message"]
+    assert says("amigo-2")["reason"] == "pool_member"
+
+
 def test_tables_are_created_once(db_path: Path) -> None:
     ensure_pool_tables(db_path)
     ensure_pool_tables(db_path)
