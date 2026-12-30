@@ -13,7 +13,10 @@ export const COMPANY = {
     country: "Brasil",
   },
   email: "ajuda@lotoia.chat",
-  // Número único: suporte e bot. É para ele que o botão do teste grátis abre a conversa.
+  // Número do bot: o botão do teste grátis abre a conversa nele. Manter igual a BOT_WHATSAPP,
+  // em src/lotoia/clients/constants.py.
+  botWhatsapp: "5566996870388",
+  // Atendimento por uma pessoa: suporte e contato.
   supportWhatsapp: "5566992358330",
   supportWhatsappDisplay: "(66) 99235-8330",
   refundPolicyDays: 7,
@@ -33,5 +36,5 @@ export const FREE_TRIAL = { hours: 24, games: 2 } as const;
 
 /** O texto pronto precisa casar com is_trial_request, em src/lotoia/clients/free_trial.py. */
 export function freeTrialUrl(): string {
-  return `https://wa.me/${COMPANY.supportWhatsapp}?text=TESTE`;
+  return `https://wa.me/${COMPANY.botWhatsapp}?text=TESTE`;
 }
