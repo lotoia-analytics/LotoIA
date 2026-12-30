@@ -41,11 +41,11 @@ MAX_CLIENT_FORMATO = 15
 # Teste grátis pelo WhatsApp: fica fora de PLANS para nunca ser vendido nem ativado por pagamento.
 TRIAL_PLAN_ID = "teste"
 TRIAL_HOURS = 24
-TRIAL_FIRST_DELIVERY = 5
-TRIAL_GAMES_TOTAL = 10
+# Os jogos do teste saem todos de uma vez, logo no início.
+TRIAL_GAMES_TOTAL = 2
 
 OFFICIAL_LANDING_HOST = "www.lotoia.chat"
 OFFICIAL_LANDING_URL = f"https://{OFFICIAL_LANDING_HOST}"
 WELCOME_IMAGE_URL = f"{OFFICIAL_LANDING_URL}/lotoia-previa.png"
-TRIAL_LINK = "https://wa.me/5566992358330?text=TESTE%20LotoIA"
+TRIAL_LINK = "https://wa.me/5566992358330?text=TESTE"
 SUBSCRIBE_LINE = f"Para assinar por {PLAN_PRICE_LABEL}, responda *ASSINAR*."

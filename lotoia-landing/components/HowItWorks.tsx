@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { FREE_TRIAL } from "@/lib/company";
 import { countHits, EXAMPLE_DRAW, EXAMPLE_GAMES, formatNumber, formatNumbers } from "@/lib/example";
 import { PLANS } from "@/lib/plans";
 
@@ -48,19 +49,19 @@ export function HowItWorks() {
 
       <Step
         title="Comece pelo teste grátis"
-        description="O botão abre o WhatsApp com a mensagem pronta. É só enviar, e os 5 primeiros jogos chegam na conversa."
+        description={`O botão abre o WhatsApp com a mensagem pronta. É só enviar, e os ${FREE_TRIAL.games} jogos do teste chegam na conversa.`}
       >
-        <ClientMessage>TESTE LotoIA</ClientMessage>
+        <ClientMessage>TESTE</ClientMessage>
         <BotMessage>
           <strong>Seu teste grátis da LotoIA começou!</strong>
           <br />
-          Aqui estão 5 jogos para o próximo concurso.
+          Aqui estão os seus {FREE_TRIAL.games} jogos de 15 dezenas para o próximo concurso.
         </BotMessage>
       </Step>
 
       <Step
         title="Peça a quantidade que quiser"
-        description={`Mande só o número. No teste, são mais 5 jogos. Na assinatura, até ${PLANS[0].dailyGames} por dia, todos de 15 dezenas.`}
+        description={`Na assinatura, mande só o número: são até ${PLANS[0].dailyGames} jogos por dia, todos de 15 dezenas.`}
       >
         <ClientMessage>5</ClientMessage>
         <BotMessage>

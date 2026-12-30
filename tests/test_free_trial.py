@@ -84,39 +84,44 @@ def _close(db_path: Path, *, hours: float, evolution: _Evolution | None = None, 
 
 
 @pytest.mark.parametrize(
-    "text", ["TESTE LotoIA", "teste lotoia!", "Quero o teste grátis da LotoIA", "oi, quero fazer um teste loto ia"]
+    "text",
+    ["TESTE", "teste", " Teste! ", "*TESTE*", "TESTE LotoIA", "teste lotoia!", "Quero o teste grátis da LotoIA", "oi, quero fazer um teste loto ia"],
 )
 def test_trial_request_phrases(text: str) -> None:
     assert is_trial_request(text)
 
 
 @pytest.mark.parametrize(
-    "text", ["teste", "TESTE", "fiz um teste da LotoIA ontem", "teste de lotofácil", "o teste LotoIA falhou?"]
+    "text", ["fiz um teste", "teste 123", "vou fazer o teste amanhã", "fiz um teste da LotoIA ontem", "teste de lotofácil", "o teste LotoIA falhou?"]
 )
 def test_other_phrases_do_not_start_trial(text: str) -> None:
     assert not is_trial_request(text)
 
 
-def test_plain_teste_from_personal_contact_does_not_start_trial(db_path: Path) -> None:
-    result, sent = _say(db_path, "teste")
-    assert "trial_started" not in result
-    assert len(sent) == 1 and "bem-vindo(a)" in sent[0]
-    result, sent = _say(db_path, "teste")
+def test_single_word_starts_trial_even_after_the_welcome(db_path: Path) -> None:
+    assert "*TESTE*" in _say(db_path, "oi")[1][0]
+    result, sent = _say(db_path, "TESTE")
+    assert result["trial_started"] is True
+    assert len(result["games"]) == 2
+    assert "bem-vindo(a)" not in sent[0]
+
+
+def test_sentence_with_teste_does_not_start_trial(db_path: Path) -> None:
+    _say(db_path, "oi")
+    result, sent = _say(db_path, "fiz um teste ontem")
     assert result["status"] == "ignored"
     assert sent == []
 
 
-def test_trial_delivers_five_then_five_more(db_path: Path) -> None:
+def test_trial_delivers_two_games_and_no_more(db_path: Path) -> None:
     result, sent = _say(db_path, "TESTE LotoIA")
     assert result["trial_started"] is True
-    assert len(result["games"]) == 5
-    assert "concurso 3861" in sent[0]
+    assert [len(game["numbers"]) for game in result["games"]] == [15, 15]
+    assert "2 jogos de 15 dezenas para o concurso 3861" in sent[0]
 
-    assert "5 jogos" in _say(db_path, "olá")[1][0]
-    assert _say(db_path, "8")[0]["error_code"] == "DAILY_LIMIT_PARTIAL"
-    assert _say(db_path, "5x20D")[0]["error_code"] == "FORMAT_NOT_ALLOWED"
-    assert len(_say(db_path, "5")[0]["games"]) == 5
+    assert "já recebeu os 2 jogos" in _say(db_path, "olá")[1][0]
     assert _say(db_path, "1")[0]["error_code"] == "DAILY_LIMIT_REACHED"
+    assert _say(db_path, "5x20D")[0]["error_code"] == "FORMAT_NOT_ALLOWED"
 
 
 def test_games_asked_after_the_draw_are_for_the_next_contest(

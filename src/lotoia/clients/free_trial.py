@@ -17,7 +17,6 @@ from sqlalchemy.exc import IntegrityError
 
 from lotoia.clients.constants import (
     SUBSCRIBE_LINE,
-    TRIAL_FIRST_DELIVERY,
     TRIAL_GAMES_TOTAL,
     TRIAL_HOURS,
     TRIAL_PLAN_ID,
@@ -47,9 +46,9 @@ logger = logging.getLogger(__name__)
 # Sem resultado oficial por tanto tempo, o teste encerra mesmo assim.
 RESULT_WAIT_LIMIT = timedelta(days=5)
 
-# Frase fechada de propósito: o número do bot também recebe conversas pessoais.
+# Só a palavra TESTE sozinha ou a frase com LotoIA: o número do bot também recebe conversas pessoais.
 _TRIAL_REQUEST = re.compile(
-    r"(?:(?:oi|ol[aá])[,!. ]+)?(?:(?:eu )?quero (?:fazer )?(?:o |um )?)?"
+    r"teste[.! ]*|(?:(?:oi|ol[aá])[,!. ]+)?(?:(?:eu )?quero (?:fazer )?(?:o |um )?)?"
     r"teste(?: gr[aá]tis)?(?: d[ao])? loto ?ia[.! ]*",
     re.IGNORECASE,
 )
@@ -124,12 +123,10 @@ def cancel_trial(client_id: int, *, db_path: Path = DEFAULT_DATABASE_PATH) -> No
 
 def build_trial_welcome(*, games_message: str, contest: int | None) -> str:
     contest_label = f"o concurso {contest}" if contest else "o próximo concurso"
-    remaining = TRIAL_GAMES_TOTAL - TRIAL_FIRST_DELIVERY
     return (
         "🎁 *Seu teste grátis da LotoIA começou!*\n"
-        f"Aqui estão {TRIAL_FIRST_DELIVERY} jogos para {contest_label}.\n\n"
+        f"Aqui estão os seus {TRIAL_GAMES_TOTAL} jogos de 15 dezenas para {contest_label}.\n\n"
         f"{games_message}\n\n"
-        f"Você ainda pode pedir mais {remaining} jogos. É só mandar a quantidade, por exemplo: {remaining}\n\n"
         f"O teste vale por {TRIAL_HOURS} horas. Se o resultado sair depois disso, ele continua até lá, "
         "e eu mando aqui os seus acertos."
     )

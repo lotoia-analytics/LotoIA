@@ -22,7 +22,7 @@ HELP_MESSAGE = "Quantos jogos você quer gerar hoje?"
 UNREGISTERED_MESSAGE = (
     "👋 Olá! Seja bem-vindo(a) à *LotoIA*.\n\n"
     "Eu gero jogos da Lotofácil com base na estatística dos concursos e mando tudo por aqui, no WhatsApp.\n\n"
-    "🎁 Quer testar grátis por 1 dia? Responda *TESTE LotoIA*.\n"
+    "🎁 Quer testar grátis por 1 dia? Responda *TESTE*.\n"
     f"✅ {SUBSCRIBE_LINE}\n\n"
     f"Conheça a LotoIA: {OFFICIAL_LANDING_URL}"
 )

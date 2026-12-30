@@ -98,7 +98,7 @@ def test_stranger_with_keyword_gets_welcome(db_path: Path, text: str) -> None:
     welcome = evolution.sent[0][1]
     assert "bem-vindo(a)" in welcome
     assert "https://www.lotoia.chat" in welcome
-    assert "*TESTE LotoIA*" in welcome
+    assert "*TESTE*" in welcome
     assert "responda *ASSINAR*" in welcome
 
 
