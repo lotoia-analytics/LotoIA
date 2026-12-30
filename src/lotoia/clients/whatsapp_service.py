@@ -16,7 +16,7 @@ from lotoia.clients.evolution_client import (
     EvolutionApiClient,
     GENERATION_ERROR_MESSAGE,
 )
-from lotoia.clients.constants import TRIAL_FIRST_DELIVERY
+from lotoia.clients.constants import TRIAL_GAMES_TOTAL
 from lotoia.clients.free_trial import (
     TRIAL_ENDED_MESSAGE,
     TRIAL_UNAVAILABLE_MESSAGE,
@@ -378,7 +378,12 @@ def process_whatsapp_webhook(
     )
     welcome = {"status": "prompt", "phone": phone, "message": UNREGISTERED_MESSAGE}
 
-    if (not client_status or ended_trial) and not awaiting_concurso and not _STRANGER_KEYWORDS.search(text):
+    if (
+        (not client_status or ended_trial)
+        and not awaiting_concurso
+        and not is_trial_request(text)
+        and not _STRANGER_KEYWORDS.search(text)
+    ):
         if first_contact:
             return welcome
         return {
@@ -595,8 +600,8 @@ def _start_trial(*, phone: str, db_path: Path) -> dict[str, Any]:
     try:
         result = _execute_valid_generation(
             phone=phone,
-            validation=ValidationResult(ok=True, client=client, quantidade=TRIAL_FIRST_DELIVERY),
-            targets=[(15, TRIAL_FIRST_DELIVERY)],
+            validation=ValidationResult(ok=True, client=client, quantidade=TRIAL_GAMES_TOTAL),
+            targets=[(15, TRIAL_GAMES_TOTAL)],
             db_path=db_path,
         )
     except Exception as exc:  # noqa: BLE001 - surfaced to WhatsApp delivery layer
