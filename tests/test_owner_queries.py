@@ -191,9 +191,38 @@ def test_games_arrive_even_when_they_cannot_be_saved(db_path: Path, monkeypatch:
     assert "Jogo 01:" in message and "Não consegui salvar" in message
 
 
+@pytest.mark.parametrize("lost", [{}, {"base": "padrao_lotoia"}, {"base": "nao_informada"}])
+def test_written_base_wins_over_a_bad_reading(db_path: Path, lost: dict[str, Any]) -> None:
+    """Frase real de Kleyson em 2026-12-31, que saiu pelo padrão da LotoIA."""
+    text = 'faça um jogo de 15 dezenas baseado nos números que mais saem"'
+    reader = lambda *_, **__: {"consulta": "gerar_jogos", **lost}  # noqa: E731
+    message = owner_queries.answer_owner(text, db_path=db_path, reader=reader)
+    assert "com as dezenas que mais saíram" in message
+    assert "01 02 03 04 05 06 07 08 09 10 11 12 13 14 15" in message
+
+
+@pytest.mark.parametrize(
+    ("text", "query", "expected"),
+    [
+        ("me traga nos últimos 300 concursos as Dezenas que menos saiu", "frequencia", {"ordem": "menos", "concursos": 300}),
+        ("as mais sorteadas nos 50 últimos", "frequencia", {"ordem": "mais", "concursos": 50}),
+        ("2 jogos com as frias", "gerar_jogos", {"base": "menos_saem"}),
+        ("jogo com as mais atrasadas", "gerar_jogos", {"base": "mais_atrasadas"}),
+        ("jogo com as que mais saíram e as atrasadas", "gerar_jogos", {}),
+        ("um jogo sem as que mais saem", "gerar_jogos", {}),
+        ("um jogo pra mim", "gerar_jogos", {}),
+        ("quantos pares mais saem?", "padrao", {}),
+    ],
+)
+def test_written_words(text: str, query: str, expected: dict[str, Any]) -> None:
+    assert owner_queries.with_written_words({"consulta": query}, text) == {"consulta": query, **expected}
+
+
 def test_plain_game_request_uses_the_lotoia_generator(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda **_: [{"numbers": list(HIGH)}])
-    assert "11 12 13" in _ask(db_path, consulta="gerar_jogos")
+    unsaid = _ask(db_path, consulta="gerar_jogos", base="nao_informada")
+    assert "11 12 13" in unsaid and "Não identifiquei uma base" in unsaid
+    assert "Não identifiquei" not in _ask(db_path, consulta="gerar_jogos", base="padrao_lotoia")
 
 
 def test_other_queries(db_path: Path) -> None:
