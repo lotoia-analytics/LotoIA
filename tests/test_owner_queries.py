@@ -16,6 +16,8 @@ from lotoia.clients.subscription import STATE_NAME
 from lotoia.clients.whatsapp_service import process_whatsapp_webhook
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.database.database import LotofacilOfficialHistory, create_database, get_session
+from lotoia.operations.lot_cards import load_latest_checks, load_lot_cards
+from lotoia.operations.lot_checking import check_ready_lots
 from lotoia.statistics.frequency_cards import frequency_cards
 
 OWNER, OWNER_SHORT, STRANGER = "5566992358330", "556692358330", "5511988887777"
@@ -40,7 +42,7 @@ def db_path(tmp_path: Path) -> Path:
                 LotofacilOfficialHistory(
                     contest_number=contest,
                     draw_date=f"{contest - 3000:02d}/12/2026",
-                    numbers=" ".join(f"{n:02d}" for n in numbers),
+                    numbers=",".join(f"{n:02d}" for n in numbers),
                     numbers_signature=str(contest),
                 )
             )
@@ -164,6 +166,31 @@ def test_game_honours_fixed_and_excluded_numbers_and_limits(db_path: Path) -> No
     assert "até 10 jogos" in message and "só com 15 dezenas" in message
 
 
+def test_games_are_saved_and_checked_by_themselves(db_path: Path) -> None:
+    message = _ask(db_path, consulta="gerar_jogos", base="mais_saem", quantidade=2)
+    (lot,) = load_lot_cards(db_path)
+    contest = lot.target_contest
+    assert contest and f"lote {lot.lot_id} do painel, para a conferência do concurso {contest}" in message
+    assert len(lot.cards) == 2 and lot.cards[0] == tuple(LOW)
+    assert check_ready_lots(db_path) == []
+
+    with get_session(db_path) as session:
+        session.add(
+            LotofacilOfficialHistory(
+                contest_number=contest, numbers=",".join(f"{n:02d}" for n in LOW), numbers_signature="novo"
+            )
+        )
+        session.commit()
+    assert check_ready_lots(db_path) == [lot.lot_id]
+    assert load_latest_checks(db_path)[lot.lot_id].hits[0] == 15
+
+
+def test_games_arrive_even_when_they_cannot_be_saved(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(owner_queries, "resolve_open_contest", lambda _: None)
+    message = _ask(db_path, consulta="gerar_jogos", base="mais_saem")
+    assert "Jogo 01:" in message and "Não consegui salvar" in message
+
+
 def test_plain_game_request_uses_the_lotoia_generator(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda **_: [{"numbers": list(HIGH)}])
     assert "11 12 13" in _ask(db_path, consulta="gerar_jogos")
@@ -186,7 +213,7 @@ def test_card_is_read_against_every_contest(db_path: Path) -> None:
             session.add(
                 LotofacilOfficialHistory(
                     contest_number=contest,
-                    numbers=" ".join(f"{n:02d}" for n in numbers),
+                    numbers=",".join(f"{n:02d}" for n in numbers),
                     numbers_signature=str(contest),
                 )
             )

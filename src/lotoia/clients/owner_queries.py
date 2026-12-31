@@ -15,7 +15,13 @@ from pathlib import Path
 from typing import Any
 
 from lotoia.clients.constants import OWNER_WHATSAPP
-from lotoia.clients.draw_schedule import SAO_PAULO, bets_close, next_contest, next_open_draw
+from lotoia.clients.draw_schedule import (
+    SAO_PAULO,
+    bets_close,
+    next_contest,
+    next_open_draw,
+    resolve_open_contest,
+)
 from lotoia.clients.free_trial import is_trial_request
 from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question
 from lotoia.clients.interactive_menu import is_greeting
@@ -25,6 +31,7 @@ from lotoia.data.loader import load_draws_from_database
 from lotoia.generator.engine import generate_ranked_games
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL
 from lotoia.operations.contest_prizes import load_contest_prizes
+from lotoia.public.persistence import GenerationEventRepository
 from lotoia.statistics.contest_queries import QUERY_LABELS, ContestHistory, parse_card
 from lotoia.statistics.frequency_cards import frequency_cards
 from lotoia.statistics.official_pattern_memory import DRAW_SIZE, TOTAL_NUMBERS, learn_official_patterns
@@ -115,7 +122,7 @@ def build_answer(request: dict[str, Any], *, db_path: Path) -> str:
     if query == "padrao":
         return _pattern(past, request.get("padrao"), window)
     if query == "gerar_jogos":
-        return _games(past, request, window)
+        return _games(past, request, window, db_path)
     if query == "dezenas":
         return _chosen_numbers(past, _numbers(request, "dezenas"), window)
     size = min(_integer(request, "quantidade") or DEFAULT_LIST, TOTAL_NUMBERS)
@@ -189,7 +196,32 @@ def _chosen_numbers(past: ContestHistory, numbers: list[int], window: int) -> st
     return "\n".join(["🔎 *Dezenas pedidas*", _period(past, window), "", *lines])
 
 
-def _games(past: ContestHistory, request: dict[str, Any], window: int) -> str:
+def _save_games(cards: Sequence[Sequence[int]], base: str, db_path: Path) -> str:
+    """Grava como lote do painel, que se confere sozinho quando sai o resultado do concurso."""
+    try:
+        contest = resolve_open_contest(db_path)
+        if contest is None:
+            raise RuntimeError("concurso aberto não encontrado")
+        event = GenerationEventRepository(db_path).insert(
+            lead_id=None,
+            generated_games=[{"numbers": list(card)} for card in cards],
+            ml_enabled=False,
+            seed=0,
+            strategy=f"owner_whatsapp_{base}",
+            ranking_score=0.0,
+            execution_time_ms=0.0,
+            target_contest=contest,
+            origin="owner_whatsapp",
+            generation_mode=f"owner_whatsapp_{base}",
+            context={"source": "owner_whatsapp", "base": base, "target_contest": contest},
+        )
+    except Exception as exc:  # noqa: BLE001 - os jogos chegam mesmo se a gravação falhar
+        logger.exception("OWNER_GAMES_SAVE_ERROR error=%s", exc)
+        return "⚠️ Não consegui salvar estes jogos para a conferência. Peça de novo daqui a pouco."
+    return f"✅ Salvos no lote {event['id']} do painel, para a conferência do concurso {contest}."
+
+
+def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: Path) -> str:
     asked = _integer(request, "quantidade") or 1
     count = min(asked, MAX_GAMES)
     fixed, excluded = _numbers(request, "dezenas"), _numbers(request, "excluir")
@@ -228,7 +260,7 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int) -> str:
         lines.append(f"Por aqui monto até {MAX_GAMES} jogos por vez.")
     if _integer(request, "tamanho") not in (0, DRAW_SIZE):
         lines.append(f"Por aqui os jogos saem só com {DRAW_SIZE} dezenas.")
-    lines.append("Estes jogos não ficam salvos para a conferência.")
+    lines.append(_save_games(cards, base, db_path))
     return "\n".join(lines)
 
 
