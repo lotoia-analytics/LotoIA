@@ -23,12 +23,14 @@ def asaas_webhook(request: Request, payload: dict[str, Any]) -> JSONResponse:
 
     try:
         result = process_asaas_webhook(payload, db_path=DEFAULT_DATABASE_PATH)
-    except Exception as exc:  # noqa: BLE001 - Asaas expects a stable HTTP response
+    except Exception as exc:  # noqa: BLE001 - o Asaas precisa de uma resposta
         logger.exception("Unhandled Asaas webhook error: %s", exc)
         result = {
             "status": "error",
             "error_code": "WEBHOOK_PROCESSING_ERROR",
-            "message": str(exc),
+            "retry": True,
         }
 
-    return JSONResponse(status_code=200, content=result)
+    # Só um 200 encerra o aviso: com outro código, o Asaas manda de novo mais tarde. Erro que
+    # não se resolve sozinho também leva 200, porque 15 falhas seguidas param a fila inteira.
+    return JSONResponse(status_code=500 if result.get("retry") else 200, content=result)

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import requests
 
 from lotoia.clients.phone_utils import mobile_with_ninth_digit
+
+PAID_STATUSES = frozenset({"RECEIVED", "CONFIRMED"})
+PAGE_SIZE = 100
 
 
 class AsaasError(RuntimeError):
@@ -34,12 +37,19 @@ class AsaasClient:
     def is_configured(self) -> bool:
         return bool(self.api_key)
 
-    def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         try:
             response = self.session.request(
                 method,
                 f"{self.base_url}{path}",
                 json=body,
+                params=params,
                 headers={"access_token": self.api_key, "User-Agent": "LotoIA-WhatsApp/1.0"},
                 timeout=self.timeout_seconds,
             )
@@ -90,3 +100,18 @@ class AsaasClient:
 
     def get_payment(self, payment_id: str) -> dict[str, Any]:
         return self._request("GET", f"/payments/{payment_id}")
+
+    def list_payments_since(self, day: date) -> list[dict[str, Any]]:
+        """Cobranças pagas desde `day`, de qualquer origem da conta."""
+        payments: list[dict[str, Any]] = []
+        while True:
+            page = self._request(
+                "GET",
+                "/payments",
+                None,
+                {"paymentDate[ge]": day.isoformat(), "limit": PAGE_SIZE, "offset": len(payments)},
+            )
+            rows = list(page.get("data") or [])
+            payments.extend(rows)
+            if not rows or not page.get("hasMore"):
+                return payments

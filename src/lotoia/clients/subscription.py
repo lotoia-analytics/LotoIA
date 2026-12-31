@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from lotoia.clients.asaas_client import AsaasClient, AsaasError, PixCharge
+from lotoia.clients.asaas_client import PAID_STATUSES, AsaasClient, AsaasError, PixCharge
 from lotoia.clients.constants import (
     BLOCKED_MESSAGE,
     DAILY_LIMIT,
@@ -40,7 +40,6 @@ PIX_TTL = timedelta(days=7)
 
 PRICE = float(PLANS[DEFAULT_PLAN_ID]["price"])
 SUBSCRIPTION_DAYS = int(PLANS[DEFAULT_PLAN_ID]["subscription_days"])
-PAID_STATUSES = frozenset({"RECEIVED", "CONFIRMED"})
 
 _SUBSCRIBE_REQUEST = re.compile(
     r"(?:(?:oi|ol[aá])[,!. ]+)?(?:(?:eu )?(?:quero|gostaria de|vou) )?(?:assinar|renovar)"
@@ -63,6 +62,11 @@ PIX_FAILED_MESSAGE = (
     f"Se preferir, assine em {OFFICIAL_LANDING_HOST}."
 )
 CHECK_FAILED_MESSAGE = "⚠️ Não consegui consultar o pagamento agora. Responda *PAGUEI* de novo em alguns minutos."
+ACTIVATION_FAILED_MESSAGE = (
+    "✅ Recebi o seu pagamento, mas tive um problema ao liberar o plano.\n\n"
+    "Vou tentar de novo sozinha e aviso aqui. Se demorar mais de uma hora, fale com o suporte: "
+    f"{SUPPORT_WHATSAPP_DISPLAY}."
+)
 NOT_PAID_YET_MESSAGE = (
     "Ainda não recebi a confirmação do seu PIX. Costuma levar menos de um minuto depois do pagamento.\n\n"
     "Responda *PAGUEI* de novo daqui a pouco. Para receber o código outra vez, responda *ASSINAR*."
@@ -287,12 +291,13 @@ class SubscriptionFlow:
     def _activate(self, payment: dict[str, Any]) -> dict[str, Any]:
         """Libera mesmo que o aviso automático do Asaas não tenha chegado."""
         # Import tardio: asaas_webhook depende de whatsapp_service, que usa este módulo.
-        from lotoia.clients.asaas_webhook import activate_payment
+        from lotoia.clients.asaas_webhook import activate_payment, report_to_owner
 
         result = activate_payment(payment, db_path=self.db_path)
+        report_to_owner(result)
         if result["status"] == "ok":
             return self._prompt(str(result["welcome_message"]))
         if result.get("reason") == "duplicate_payment":
             return self._prompt(ALREADY_ACTIVE_MESSAGE)
         logger.error("SUBSCRIPTION_ACTIVATION_FAILED code=%s", result.get("error_code") or result.get("reason"))
-        return self._prompt(CHECK_FAILED_MESSAGE)
+        return self._prompt(ACTIVATION_FAILED_MESSAGE)
