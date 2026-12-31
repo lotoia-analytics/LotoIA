@@ -333,6 +333,32 @@ def test_free_query_about_prizes_tells_how_many_contests_have_them(db_path: Path
     assert "Só 1 dos 4 concursos têm prêmio gravado" in message
 
 
+def test_free_query_counts_the_contests_nobody_won(db_path: Path) -> None:
+    winners = {3001: 0, 3002: 1, 3003: 0, 3004: 0}
+    with get_session(db_path) as session:
+        for contest, count in winners.items():
+            tier = {"faixa": 1, "valorPremio": 1000.0 * count, "numeroDeGanhadores": count}
+            session.get(LotofacilOfficialHistory, contest).metadata_json = json.dumps({"listaRateioPremio": [tier]})
+        session.commit()
+    wrong = [
+        "SELECT count(*) AS vezes FROM concursos WHERE concurso NOT IN (SELECT concurso FROM premios WHERE acertos = 15)",
+        "SELECT count(*) AS vezes FROM concursos c WHERE NOT EXISTS (SELECT 1 FROM premios p WHERE p.concurso = c.concurso)",
+        "SELECT count(*) AS vezes FROM concursos c LEFT JOIN premios p USING (concurso) WHERE p.concurso IS NULL",
+    ]
+    right = "SELECT sum(acumulou) AS vezes, count(acumulou) AS total_concursos FROM concursos"
+    for sql in wrong:
+        plans = [{"sql": text, "titulo": "Sem ganhador", "calculo": "x"} for text in (sql, right)]
+        message, calls = _free(db_path, *plans, text="quantas vezes ninguém fez 15 pontos?")
+        assert "vezes: *3*, total concursos: *4*" in message
+        assert "ganhadores = 0" in calls[1]["failed"][1]
+    streak = """WITH fora AS (SELECT concurso, concurso - row_number() OVER (ORDER BY concurso) AS trecho
+        FROM concursos WHERE acumulou = 1)
+        SELECT count(*) AS concursos_seguidos, min(concurso) AS do_concurso, max(concurso) AS ao_concurso
+        FROM fora GROUP BY trecho ORDER BY 1 DESC LIMIT 1"""
+    message, _ = _free(db_path, {"sql": streak, "titulo": "Sequência", "calculo": "x"})
+    assert "concursos seguidos: *2*, do concurso: *3003*, ao concurso: *3004*" in message
+
+
 def test_free_query_cannot_see_clients_or_change_draws(db_path: Path) -> None:
     ClientRepository(db_path).activate_client(phone=STRANGER, plan="completo", valor_pago=9.9, name="Ana")
     attacks = [{"sql": "SELECT phone FROM lotoia_clients"}, {"sql": "DELETE FROM concursos"}]

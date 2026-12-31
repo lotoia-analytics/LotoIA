@@ -191,12 +191,13 @@ Tabelas:
 Significado:
 - concursos: um por linha. data em AAAA-MM-DD; dia_semana é segunda, terça, quarta, quinta, sexta, sábado ou
   domingo; jogo são as 15 dezenas em ordem, "01 02 03 ..."; pares, impares, primos, fibonacci e moldura contam
-  as dezenas de cada tipo; repetidas conta as que vieram do concurso anterior.
+  as dezenas de cada tipo; repetidas conta as que vieram do concurso anterior. ganhadores_15 é quantos fizeram
+  15 pontos; acumulou é 1 quando ninguém fez. Acumulou, sem ganhador e "ninguém fez 15" são a mesma coisa.
 - sorteadas: uma linha por dezena sorteada; posicao é a ordem crescente, de 1 a 15. É a tabela certa para
   frequência, duplas e trios (junte-a com ela mesma com a.dezena < b.dezena).
 - dezenas: as 25 dezenas do volante; par, primo, fibonacci e moldura são 0 ou 1.
 - premios: por concurso e acertos (11 a 15). Concurso sem prêmio gravado não aparece nela.
-  Quando ninguém acertou, ganhadores é 0 e valor é NULL.
+  Quando ninguém acertou, a linha existe, com ganhadores 0 e valor NULL: nunca procure linha que falta.
 
 Regras:
 - "Último" é o maior concurso. "Últimos N" são os N maiores.
@@ -217,6 +218,10 @@ Regras:
     sum(ganhadores = 0) AS concursos_sem_ganhador FROM premios WHERE acertos = 15
   SELECT concurso, valor, ganhadores, (SELECT sum(ganhadores = 0) FROM premios WHERE acertos = 15)
     AS concursos_sem_ganhador FROM premios WHERE acertos = 15 AND valor IS NOT NULL ORDER BY valor LIMIT 1
+- Quantas vezes acumulou ou ninguém fez 15: SELECT sum(acumulou) AS vezes, count(acumulou) AS total_concursos,
+  100.0 * avg(acumulou) AS percentual FROM concursos
+- Sequência acumulada: use o modelo de intervalo, com fora sendo
+  (SELECT concurso, concurso - row_number() OVER (ORDER BY concurso) AS trecho FROM concursos WHERE acumulou = 1).
 - Uma dupla, um trio ou um grupo numa coluna só se chama "dupla", "trio" ou "grupo", nunca "dezena".
 - Uma dezena que não saiu nenhuma vez também conta: parta da tabela dezenas quando isso importar.
 

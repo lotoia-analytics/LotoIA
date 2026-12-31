@@ -25,7 +25,8 @@ SCHEMA = """
 CREATE TABLE concursos (
   concurso INTEGER PRIMARY KEY, data TEXT, ano INTEGER, mes INTEGER, dia INTEGER, dia_semana TEXT,
   jogo TEXT, soma INTEGER, pares INTEGER, impares INTEGER, primos INTEGER, fibonacci INTEGER,
-  moldura INTEGER, repetidas INTEGER, maior_sequencia INTEGER
+  moldura INTEGER, repetidas INTEGER, maior_sequencia INTEGER,
+  ganhadores_15 INTEGER, acumulou INTEGER
 );
 CREATE TABLE sorteadas (concurso INTEGER, dezena INTEGER, posicao INTEGER, PRIMARY KEY (concurso, dezena));
 CREATE INDEX por_dezena ON sorteadas (dezena, concurso);
@@ -65,12 +66,14 @@ def build_sandbox(
     past: ContestHistory, prizes: Iterable[tuple[int, int, float, int]] = ()
 ) -> sqlite3.Connection:
     """Copia os sorteios para um banco novo na memória e fecha tudo o que não é leitura."""
+    prizes = list(prizes)
+    top_winners = {contest: winners for contest, hits, _, winners in prizes if hits == 15}
     base = sqlite3.connect(":memory:")
     base.executescript(SCHEMA)
     marks = {key: past.features[key].tolist() for key in ("pares", "primos", "fibonacci", "moldura")}
     sums, repeats, runs = (past.features[key].tolist() for key in (SUM, REPEAT, LONGEST_RUN))
     base.executemany(
-        f"INSERT INTO concursos VALUES ({','.join('?' * 15)})",
+        f"INSERT INTO concursos VALUES ({','.join('?' * 17)})",
         (
             (
                 draw.contest,
@@ -84,6 +87,8 @@ def build_sandbox(
                 marks["moldura"][i],
                 repeats[i] if repeats[i] >= 0 else None,
                 runs[i],
+                top_winners.get(draw.contest),
+                int(top_winners[draw.contest] == 0) if draw.contest in top_winners else None,
             )
             for i, draw in enumerate(past.draws)
         ),
