@@ -195,7 +195,7 @@ Significado:
 - sorteadas: uma linha por dezena sorteada; posicao é a ordem crescente, de 1 a 15. É a tabela certa para
   frequência, duplas e trios (junte-a com ela mesma com a.dezena < b.dezena).
 - dezenas: as 25 dezenas do volante; par, primo, fibonacci e moldura são 0 ou 1.
-- premios: por concurso e acertos (11 a 15). Só alguns concursos têm prêmio gravado.
+- premios: por concurso e acertos (11 a 15). Concurso sem prêmio gravado não aparece nela.
 
 Regras:
 - "Último" é o maior concurso. "Últimos N" são os N maiores.

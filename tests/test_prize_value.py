@@ -92,3 +92,11 @@ def test_missing_values_are_filled_once_they_are_published(db_path: Path) -> Non
 def test_values_of_other_numbers_are_refused(db_path: Path) -> None:
     assert PrizeFiller(_Source(list(range(2, 17)), RATEIO), db_path).run(NOW) == []
     assert load_contest_prizes(db_path, contests=[3861]) == {3861: {}}
+
+
+def test_recent_contest_is_retried_after_the_next_draw(db_path: Path) -> None:
+    ContestRepository(db_path).save_contest(
+        {"concurso": 3862, "data": "23/12/2026", "dezenas": [f"{n:02d}" for n in range(1, 16)]}
+    )
+    source = _Source(list(range(1, 16)), RATEIO)
+    assert PrizeFiller(source, db_path).run(NOW) == [3862, 3861]

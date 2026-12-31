@@ -561,10 +561,11 @@ def _free_answer(
     lines += ["", f"Como calculei: {about or 'não informado'}", f"Banco: concursos até o {past.draws[-1].contest}."]
     if "premios" in result.tables:
         contests = {row[0] for row in prizes}
-        lines.append(
-            f"⚠️ Só {len(contests)} dos {len(past.draws)} concursos têm prêmio gravado"
-            + (f", entre o {min(contests)} e o {max(contests)}." if contests else ".")
-        )
+        if len(contests) < len(past.draws):
+            lines.append(
+                f"⚠️ Só {len(contests)} dos {len(past.draws)} concursos têm prêmio gravado"
+                + (f", entre o {min(contests)} e o {max(contests)}." if contests else ".")
+            )
     lines.append("_Conta montada por IA, pode ter erro. Confira se o cálculo é o que você pediu._")
     return "\n".join(lines)
 
