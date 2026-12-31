@@ -44,45 +44,6 @@ class ClientRepository:
                     return _model_to_dict(row)
         return None
 
-    def get_by_messenger_psid(self, psid: str) -> dict[str, Any] | None:
-        normalized_psid = str(psid or "").strip()
-        if not normalized_psid:
-            return None
-        with get_session(self.db_path) as session:
-            row = (
-                session.query(LotoiaClient)
-                .filter(LotoiaClient.messenger_psid == normalized_psid)
-                .one_or_none()
-            )
-            return _model_to_dict(row) if row is not None else None
-
-    @staticmethod
-    def messenger_phone(psid: str) -> str:
-        return f"m:{str(psid).strip()}"
-
-    def activate_messenger_client(
-        self,
-        *,
-        psid: str,
-        plan: str,
-        valor_pago: float,
-        name: str = "",
-        duration_days: int = 30,
-    ) -> dict[str, Any]:
-        normalized_psid = str(psid or "").strip()
-        if not normalized_psid:
-            raise ValueError("PSID Messenger inválido.")
-        client = self.activate_client(
-            phone=self.messenger_phone(normalized_psid),
-            plan=plan,
-            valor_pago=valor_pago,
-            name=name,
-            duration_days=duration_days,
-            messenger_psid=normalized_psid,
-            channel="messenger",
-        )
-        return client
-
     def activate_client(
         self,
         *,
@@ -377,25 +338,6 @@ class ClientRepository:
             if row is None or row[0] is None:
                 return None
             return int(row[0])
-
-    def get_client_status_by_psid(self, psid: str) -> dict[str, Any] | None:
-        client = self.get_by_messenger_psid(psid)
-        if not client:
-            return None
-        jogos_hoje = self.get_daily_jogos_count(int(client["id"]))
-        expiration = client.get("data_expiracao")
-        dias_restantes = 0
-        if isinstance(expiration, datetime):
-            dias_restantes = max((local_date(expiration) - local_today()).days, 0)
-        saldo_hoje = max(DAILY_LIMIT - jogos_hoje, 0)
-        return enrich_client_entitlements(
-            {
-                **client,
-                "jogos_hoje": jogos_hoje,
-                "saldo_hoje": saldo_hoje,
-                "dias_restantes": dias_restantes,
-            }
-        )
 
     def get_client_status(self, phone: str) -> dict[str, Any] | None:
         client = self.get_by_phone(phone)

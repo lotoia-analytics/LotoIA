@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from lotoia.clients.official_result_sync import (
     ensure_official_contest_available,
@@ -274,11 +273,6 @@ class ResultConferenceService:
         client_id = int(client["id"]) if client else None
         return self.get_prompt_for_client_id(client_id)
 
-    def get_prompt_for_messenger_psid(self, psid: str) -> str:
-        client = self.repository.get_by_messenger_psid(psid)
-        client_id = int(client["id"]) if client else None
-        return self.get_prompt_for_client_id(client_id)
-
     def build_message_for_client(
         self,
         *,
@@ -294,11 +288,6 @@ class ResultConferenceService:
             db_path=self.db_path,
             last_generation_contest=last_generation_contest,
         )
-
-    def build_message_for_messenger_psid(self, *, contest_number: int, psid: str) -> str:
-        client = self.repository.get_by_messenger_psid(psid)
-        client_id = int(client["id"]) if client else None
-        return self.build_message_for_client(contest_number=contest_number, client_id=client_id)
 
     def build_message_for_phone(self, *, contest_number: int, phone: str) -> str:
         client = self.repository.get_by_phone(phone)
