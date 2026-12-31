@@ -42,7 +42,8 @@ _FOLLOW_UP = re.compile(
     re.IGNORECASE,
 )
 _ORIGIN = re.compile(
-    rf"\b(?:{_GAME}|(?P<numbers>{_NUMBERS}))\s+d[oe]\s+{_CONTEST}?(\d{{1,5}})\b"
+    # "Jogo de 15 dezenas" fala do tamanho, não do concurso 15.
+    rf"\b(?:{_GAME}|(?P<numbers>{_NUMBERS}))\s+d[oe]\s+{_CONTEST}?(\d{{1,5}})\b(?!\s+(?:dezenas|n[úu]meros|pontos|acertos))"
     rf"|\bpr[óo]prio\s+{_CONTEST}(\d{{1,5}})\b"
     r"|\bo\s+(\d{3,5})\s+(?:é|eh|e|foi|j[áa])\b",
     re.IGNORECASE,
@@ -96,12 +97,13 @@ _HITS = re.compile(
     rf"|\b(?:fez|fizeram|bateu|bateram|deu|acertou|acertaram|pontuou)\s+(?:os\s+)?({_LIST})\b(?!\s*vez)(\s+ou\s+mais)?",
     re.IGNORECASE,
 )
+_HOW_MANY_HITS = re.compile(r"\bquant[oa]s\s+(?:acertos|pontos|dezenas|n[úu]meros)\b", re.IGNORECASE)
 _AT_LEAST = re.compile(r"\b(?:pelo\s+menos|no\s+m[íi]nimo|m[íi]nimo\s+de)\s+(?=\d)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
 class GameQuestion:
-    """aspect: geral, vezes, inedito, acertos, extremos, premio, garantia ou base."""
+    """aspect: geral, vezes, inedito, acertos, extremos, premio, garantia, base ou quantos (acertos em um concurso)."""
 
     aspect: str
     card: tuple[int, ...] = ()
@@ -184,6 +186,8 @@ def read_game_question(text: str, *, following: bool, asked: bool = False) -> Ga
         aspect = "acertos"
     elif lowest or highest:
         aspect = "extremos"
+    elif _HOW_MANY_HITS.search(plain) and _CHECKED.search(plain):
+        aspect = "quantos"
     elif _NEW.search(plain):
         aspect = "inedito"
     elif counting and _CAME_OUT.search(plain):
@@ -207,6 +211,8 @@ def read_game_question(text: str, *, following: bool, asked: bool = False) -> Ga
         contest, checked = (_number(_ANY_CONTEST.search(plain)) if not before and not until else 0), 0
     if aspect == "garantia":
         checked = 0
+    if aspect == "quantos" and (not checked or checked == contest):
+        return None  # Sem dois concursos diferentes, não há o que comparar.
     window = _LAST_N.search(plain)
     return GameQuestion(
         aspect=aspect,
@@ -261,13 +267,14 @@ def answer_game_question(
         if len(draws) == len(past.draws)
         else f"Concursos {draws[0].contest} a {draws[-1].contest}"
     )
+    drawn = next((d.numbers for d in past.draws if d.contest == question.checked), ())
     lines: list[str] = []
     for index, card in enumerate(cards, start=1):
         hits = {d.contest: len(set(card) & set(d.numbers)) for d in draws}
         every = {d.contest: len(set(card) & set(d.numbers)) for d in past.draws}
         # Sem o número do concurso, o jogo do último resultado é ele mesmo.
         own = contest if every.get(contest) == DRAW_SIZE else newest if every[newest] == DRAW_SIZE else 0
-        answer = _answer(question, hits, every, own, prizes)
+        answer = _answer(question, hits, card, drawn, own, prizes)
         label = f"Jogo do concurso {own}:" if own else "Jogo:"
         if len(cards) > 1:
             label = f"Jogo {index:02d}:"
@@ -279,12 +286,17 @@ def answer_game_question(
 
 
 def _answer(
-    question: GameQuestion, hits: dict[int, int], every: dict[int, int], own: int, prizes: PrizeRows
+    question: GameQuestion,
+    hits: dict[int, int],
+    card: Sequence[int],
+    drawn: Sequence[int],
+    own: int,
+    prizes: PrizeRows,
 ) -> list[str]:
     others = {number: value for number, value in hits.items() if number != own}
     same = [number for number, value in others.items() if value == DRAW_SIZE]
     if question.checked:
-        return _in_contest(question, every[question.checked])
+        return _in_contest(question, card, drawn)
     if question.aspect == "garantia":
         return [
             "Não. Nenhum jogo tem garantia de sair.",
@@ -328,10 +340,14 @@ def _came_out(aspect: str, same: list[int], own: int) -> list[str]:
     return [f"Não. Só saiu no próprio concurso {own}." if own else "Não, nunca saiu."]
 
 
-def _in_contest(question: GameQuestion, value: int) -> list[str]:
+def _in_contest(question: GameQuestion, card: Sequence[int], drawn: Sequence[int]) -> list[str]:
+    value = len(set(card) & set(drawn))
     where = f"no concurso {question.checked}"
     if question.aspect == "acertos":
         return [f"{'Sim' if value in question.hits else 'Não'}. Fez {value} acertos {where}."]
+    if question.aspect == "quantos":
+        same = sorted(set(card) & set(drawn))
+        return [f"{value} acertos {where}.", f"Dezenas iguais: {join_numbers(same)}"]
     if value == DRAW_SIZE:
         return [f"{'1 vez' if question.counting else 'Sim'}. Esse jogo saiu {where}."]
     return [f"{'Nenhuma' if question.counting else 'Não'}. Esse jogo não saiu {where}.", f"Lá ele fez {value} acertos."]
