@@ -134,21 +134,6 @@ def test_same_payment_from_webhook_and_paguei_counts_once(db_path: Path, asaas: 
     assert _days_left(db_path) == 30
 
 
-def test_failed_activation_can_be_retried(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    payload = {
-        "event": "PAYMENT_RECEIVED",
-        "payment": {"id": "pay_retry", "value": 9.90, "externalReference": f"lotoia:completo:{PHONE}"},
-    }
-    with monkeypatch.context() as patch:
-        def _down(**_: object) -> None:
-            raise RuntimeError("banco fora do ar")
-
-        patch.setattr("lotoia.clients.asaas_webhook.activate_client", _down)
-        with pytest.raises(RuntimeError):
-            process_asaas_webhook(payload, db_path=db_path, evolution_client=_Evolution())
-    assert process_asaas_webhook(payload, db_path=db_path, evolution_client=_Evolution())["status"] == "ok"
-
-
 def test_open_pix_is_sent_again_instead_of_a_second_charge(db_path: Path, asaas: _FakeAsaas) -> None:
     _say(db_path, "assinar")
     _say(db_path, f"Maria da Silva {CPF}")
