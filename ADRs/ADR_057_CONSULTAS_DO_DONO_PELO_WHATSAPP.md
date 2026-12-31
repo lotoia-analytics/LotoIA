@@ -1,6 +1,6 @@
 # ADR 057 — Consultas do dono pelo WhatsApp em texto livre
 
-**Status:** Proposta; publicação depende da aprovação de Kleyson
+**Status:** Accepted (Kleyson, 2026-12-31)
 **Data:** 2026-12-31
 **Tipo:** Serviço externo novo (Gemini) e cartões por frequência, fora da geração oficial
 
@@ -16,8 +16,10 @@ calcula. Também quer jogos montados com as dezenas que mais saem.
    Ele não calcula nem escreve a resposta; os números saem dos concursos do banco.
 3. CPF, celular e outros números longos são retirados do texto antes do envio.
 4. Os cartões por frequência ou atraso (`frequency_cards.py`) usam só a ordem das dezenas. Não passam
-   pela Lei 15 nem a alteram, não são gravados e não chegam aos clientes.
+   pela Lei 15 nem a alteram e não chegam aos clientes.
 5. Sem chave, sem limite ou com o Gemini fora do ar, o dono recebe um aviso e o resto do bot segue.
+6. Os jogos pedidos pelo dono são gravados como lote, com o concurso aberto, e entram na conferência
+   automática do painel (Kleyson, 2026-12-31: "os jogos tem que ficar salvos para conferência").
 
 ## Consequências
 
