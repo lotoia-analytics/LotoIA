@@ -36,8 +36,16 @@ from lotoia.clients.game_questions import (
 from lotoia.clients.game_questions import join_numbers as _join
 from lotoia.clients.game_questions import times as _times
 from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question, write_sql
-from lotoia.clients.group_questions import GroupQuestion, answer_group_question, has_period, read_group_question
+from lotoia.clients.group_questions import (
+    GroupQuestion,
+    answer_group_question,
+    answer_never_drawn,
+    asks_never_drawn,
+    has_period,
+    read_group_question,
+)
 from lotoia.clients.interactive_menu import is_greeting
+from lotoia.clients.pattern_questions import answer_pattern_question, names_a_value, read_pattern_question
 from lotoia.clients.phone_utils import phone_lookup_candidates
 from lotoia.clients.subscription import is_subscribe_request
 from lotoia.data.loader import load_draws_from_database
@@ -205,11 +213,18 @@ def answer_owner(
         elif groups := read_group_question(text):
             logger.info("OWNER_GROUP_QUESTION used=%s", groups)
             message = _group_question(groups, db_path)
+        elif asks_never_drawn(text):
+            message = answer_never_drawn(ContestHistory.build(load_draws_from_database(db_path)))
+        elif pattern := read_pattern_question(text):
+            logger.info("OWNER_PATTERN_QUESTION used=%s", pattern)
+            message = answer_pattern_question(ContestHistory.build(load_draws_from_database(db_path)), pattern)
         else:
             read = reader(text, previous=previous)
             request = with_written_words(read, text)
             logger.info("OWNER_QUERY read=%s used=%s", read, request)
             query = request.get("consulta")
+            if query == "padrao" and names_a_value(text):
+                query = "livre"  # A tabela dos valores mais comuns pode nem trazer o valor pedido.
             groups = _groups_read(request, text, previous) if query == "grupos" else None
             if groups:
                 message = _group_question(groups, db_path)

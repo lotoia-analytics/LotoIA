@@ -784,3 +784,45 @@ def test_refusal_has_no_technical_words(db_path: Path) -> None:
     assert "SQL" not in message and "Tente perguntar de outro jeito" in message
     message, _ = _free(db_path, {"sql": "", "calculo": "O horário do sorteio não está guardado."})
     assert "O horário do sorteio não está guardado." in message
+
+
+# --- Falhas da medição com 50 perguntas (2026-12-31) ------------------------------
+
+
+def _without_google(db_path: Path, text: str) -> str:
+    return owner_queries.answer_owner(text, db_path=db_path, reader=lambda *_, **__: pytest.fail("foi ao Gemini"))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # O concurso 3001 tem 1 a 15 e o 3004 tem 11 a 25: cinco dezenas iguais.
+        ("Quantos acertos o jogo do concurso 3001 fez no concurso 3004?", "5 acertos no concurso 3004.*\nDezenas iguais: 11 12 13 14 15"),
+        ("Quantos concursos tiveram 7 dezenas pares?", "*4 vezes* (100,0%)"),
+        ("Quantas vezes saíram 8 ímpares?", "*4 vezes* (100,0%)"),
+        ("Quantos concursos tiveram 11 pares?", "Nenhuma vez."),
+        ("Quantos concursos tiveram 6 primos nos últimos 2?", "*1 vez* (50,0%)\nNo concurso 3003."),
+        ("Qual jogo já se repetiu?", "01 02 03 04 05 06 07 08 09 10 11 12 13 14 15*\n3 vezes: concursos 3001, 3002 e 3003"),
+        ("Qual jogo de 15 dezenas ainda não saiu ?", "Faltam *3.268.758* dos 3.268.760 jogos possíveis. Já saíram 2."),
+    ],
+)
+def test_measured_failures_are_answered_without_google(db_path: Path, text: str, expected: str) -> None:
+    assert expected in _without_google(db_path, text)
+
+
+@pytest.mark.parametrize(
+    "text", ["Quantos concursos tiveram mais de 10 pares?", "Quantos concursos em 2026 tiveram 10 pares?", "já saiu 12 pares?"]
+)
+def test_pattern_value_with_other_conditions_goes_to_the_free_query(db_path: Path, text: str) -> None:
+    plan = {"sql": "SELECT count(*) AS vezes FROM concursos", "titulo": "Pares", "calculo": "contei"}
+    answer = owner_queries.answer_owner(
+        text, db_path=db_path, reader=lambda *_, **__: {"consulta": "padrao", "padrao": "pares"}, writer=lambda *_, **__: plan
+    )
+    assert "vezes: *4*" in answer
+
+
+def test_common_values_table_is_kept(db_path: Path) -> None:
+    answer = owner_queries.answer_owner(
+        "Quantos pares costumam sair?", db_path=db_path, reader=lambda *_, **__: {"consulta": "padrao", "padrao": "pares"}
+    )
+    assert "Os valores mais comuns" in answer
