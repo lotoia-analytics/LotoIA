@@ -1,0 +1,292 @@
+"""Consultas do dono pelo WhatsApp, em texto livre.
+
+O Gemini só transforma a frase em campos; os números saem dos concursos do banco.
+Os comandos do bot (TESTE, ASSINAR, RESULTADO, quantidades) seguem o caminho de todos.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import re
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from lotoia.clients.constants import OWNER_WHATSAPP
+from lotoia.clients.draw_schedule import SAO_PAULO, bets_close, next_contest, next_open_draw
+from lotoia.clients.free_trial import is_trial_request
+from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question
+from lotoia.clients.interactive_menu import is_greeting
+from lotoia.clients.phone_utils import phone_lookup_candidates
+from lotoia.clients.subscription import is_subscribe_request
+from lotoia.data.loader import load_draws_from_database
+from lotoia.generator.engine import generate_ranked_games
+from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL
+from lotoia.operations.contest_prizes import load_contest_prizes
+from lotoia.statistics.contest_queries import QUERY_LABELS, ContestHistory, parse_card
+from lotoia.statistics.frequency_cards import frequency_cards
+from lotoia.statistics.official_pattern_memory import DRAW_SIZE, TOTAL_NUMBERS, learn_official_patterns
+from lotoia.statistics.prize_value import format_brl
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_LIST = 10
+MAX_GAMES = 10
+PATTERN_ROWS = 6
+FOLLOW_UP_TTL = timedelta(minutes=10)
+
+HELP_MESSAGE = (
+    "Pode me perguntar sobre a Lotofácil do seu jeito. Exemplos:\n\n"
+    "• As dezenas que menos saíram nos últimos 300 concursos\n"
+    "• Faça um jogo com as que mais saem\n"
+    "• Quais dezenas estão mais atrasadas?\n"
+    "• Quantas vezes saiu a 13 nos últimos 100?\n"
+    "• Resultado do último concurso\n"
+    "• Quantos pares costumam sair?\n"
+    "• O que falta para fechar o ciclo?\n"
+    "• Analise o cartão 01 02 03... (15 dezenas)\n"
+    "• Quando é o próximo sorteio?"
+)
+FAILED_MESSAGE = "⚠️ Não consegui fazer essa consulta agora. Tente de novo em instantes."
+
+_BASE_TITLES = {
+    "mais_saem": "com as dezenas que mais saíram",
+    "menos_saem": "com as dezenas que menos saíram",
+    "mais_atrasadas": "com as dezenas mais atrasadas",
+    "padrao_lotoia": "pelo padrão da LotoIA",
+}
+# Mensagens curtas que já têm resposta no bot, como "10", "5 jogos", "3x15d" ou "RESULTADO 3860".
+_BOT_COMMAND = re.compile(
+    r"\d+|\d{1,2} ?jogos?|\d{1,2} ?x ?\d{2} ?d?|resultados?(?: \d+)?|menu|(?:já )?paguei", re.IGNORECASE
+)
+_last_question: tuple[datetime, str] | None = None
+
+
+def is_owner(phone: str) -> bool:
+    return bool(set(phone_lookup_candidates(phone)) & set(phone_lookup_candidates(OWNER_WHATSAPP)))
+
+
+def is_bot_command(text: str) -> bool:
+    plain = " ".join(str(text or "").replace("*", "").split()).strip("!?. ")
+    return (
+        not plain
+        or _BOT_COMMAND.fullmatch(plain) is not None
+        or is_greeting(plain)
+        or is_trial_request(plain)
+        or is_subscribe_request(plain)
+    )
+
+
+def answer_owner(
+    text: str, *, db_path: Path, reader: Callable[..., dict[str, Any]] = read_question
+) -> str:
+    """Resposta pronta para o WhatsApp. Nunca levanta erro: o bot não pode parar por causa disto."""
+    global _last_question
+    now = datetime.now(UTC)
+    previous = _last_question[1] if _last_question and now - _last_question[0] < FOLLOW_UP_TTL else ""
+    try:
+        request = reader(text, previous=previous)
+        message = build_answer(request, db_path=db_path)
+    except (GeminiError, ValueError) as exc:
+        return f"⚠️ {exc}"
+    except Exception as exc:  # noqa: BLE001 - fronteira do WhatsApp
+        logger.exception("OWNER_QUERY_ERROR error=%s", exc)
+        return FAILED_MESSAGE
+    _last_question = (now, text)
+    return message
+
+
+def build_answer(request: dict[str, Any], *, db_path: Path) -> str:
+    query = request.get("consulta")
+    if query not in QUERIES or query == "ajuda":
+        return HELP_MESSAGE
+    if query == "proximo_concurso":
+        return _next_contest(db_path)
+    past = ContestHistory.build(load_draws_from_database(db_path))
+    if query == "resultado":
+        return _result(past, _integer(request, "concurso"), db_path)
+    if query == "ciclo":
+        return _cycle(past)
+    if query == "analisar_cartao":
+        return _card(past, request.get("dezenas") or [])
+    window = min(_integer(request, "concursos") or len(past.draws), len(past.draws))
+    if query == "padrao":
+        return _pattern(past, request.get("padrao"), window)
+    if query == "gerar_jogos":
+        return _games(past, request, window)
+    if query == "dezenas":
+        return _chosen_numbers(past, _numbers(request, "dezenas"), window)
+    size = min(_integer(request, "quantidade") or DEFAULT_LIST, TOTAL_NUMBERS)
+    if query == "atraso":
+        return _delays(past, size)
+    return _frequency(past, window, size, least=request.get("ordem") == "menos")
+
+
+def _integer(request: dict[str, Any], key: str) -> int:
+    """Zero quando a pessoa não disse ou o valor não serve."""
+    value = request.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _numbers(request: dict[str, Any], key: str) -> list[int]:
+    numbers = sorted({n for n in request.get(key) or [] if isinstance(n, int)})
+    if any(not 1 <= n <= TOTAL_NUMBERS for n in numbers):
+        raise ValueError("As dezenas da Lotofácil vão de 01 a 25.")
+    return numbers
+
+
+def _join(numbers: Sequence[int]) -> str:
+    return " ".join(f"{number:02d}" for number in sorted(numbers))
+
+
+def _percent(share: float) -> str:
+    return f"{share * 100:.1f}%".replace(".", ",")
+
+
+def _times(count: int) -> str:
+    return "1 vez" if count == 1 else f"{count} vezes"
+
+
+def _period(past: ContestHistory, window: int) -> str:
+    first, last = past.draws[-window].contest, past.draws[-1].contest
+    if window == 1:
+        return f"Concurso {last}"
+    if window == len(past.draws):
+        return f"Todos os {window} concursos, até o {last}"
+    return f"Últimos {window} concursos ({first} a {last})"
+
+
+def _frequency(past: ContestHistory, window: int, size: int, *, least: bool) -> str:
+    rows = sorted(past.number_stats(window), key=lambda r: (r.count if least else -r.count, r.number))
+    title = "menos" if least else "mais"
+    heading = f"As {size} dezenas que {title} saíram" if size > 1 else f"A dezena que {title} saiu"
+    return "\n".join(
+        [f"📊 *{heading}*", _period(past, window), ""]
+        + [f"*{r.number:02d}*: {_times(r.count)} ({_percent(r.share)})" for r in rows[:size]]
+    )
+
+
+def _delays(past: ContestHistory, size: int) -> str:
+    rows = sorted(past.number_stats(len(past.draws)), key=lambda r: (-r.delay, r.number))
+    late = [r for r in rows if r.delay][:size]
+    return "\n".join(
+        ["⏳ *Dezenas mais atrasadas*", f"Até o concurso {past.draws[-1].contest}", ""]
+        + [f"*{r.number:02d}*: {r.delay} {'concurso' if r.delay == 1 else 'concursos'} sem sair" for r in late]
+    )
+
+
+def _chosen_numbers(past: ContestHistory, numbers: list[int], window: int) -> str:
+    if not numbers:
+        return HELP_MESSAGE
+    rows = {r.number: r for r in past.number_stats(window)}
+    lines = []
+    for number in numbers:
+        row = rows[number]
+        delay = "saiu no último" if not row.delay else f"atraso de {row.delay}"
+        lines.append(f"*{number:02d}*: {_times(row.count)} ({_percent(row.share)}), {delay}")
+    return "\n".join(["🔎 *Dezenas pedidas*", _period(past, window), "", *lines])
+
+
+def _games(past: ContestHistory, request: dict[str, Any], window: int) -> str:
+    asked = _integer(request, "quantidade") or 1
+    count = min(asked, MAX_GAMES)
+    fixed, excluded = _numbers(request, "dezenas"), _numbers(request, "excluir")
+    base = request.get("base") if request.get("base") in BASES else "padrao_lotoia"
+    if base == "padrao_lotoia" and (fixed or excluded):
+        base = "mais_saem"  # O gerador da LotoIA não aceita dezenas fixas; o título diz a base usada.
+    if base == "padrao_lotoia":
+        games = generate_ranked_games(
+            total_games=count, seed=random.randint(1, 999999), ml_enabled=False, batch_label=BATCH_LABEL
+        )
+        cards = [
+            tuple(game.get("cartao_validado_lei15a") or game.get("numbers") or game["final_card_numbers"])
+            for game in games
+        ]
+        period = f"Lidos todos os concursos até o {past.draws[-1].contest}"
+    else:
+        rows = past.number_stats(window)
+        if base == "mais_atrasadas":
+            scores = {r.number: r.delay for r in rows}
+            period = f"Até o concurso {past.draws[-1].contest}"
+        else:
+            sign = 1 if base == "mais_saem" else -1
+            scores = {r.number: sign * r.count for r in rows}
+            period = _period(past, window)
+        cards = frequency_cards(scores, count, fixed=fixed, excluded=excluded)
+    label = "Jogo" if len(cards) == 1 else f"{len(cards)} jogos"
+    lines = [f"🎯 *{label} {_BASE_TITLES[base]}*", period]
+    if fixed:
+        lines.append(f"Fixas: {_join(fixed)}")
+    if excluded:
+        lines.append(f"Fora: {_join(excluded)}")
+    lines.append("")
+    lines += [f"Jogo {index:02d}:\n{_join(card)}" for index, card in enumerate(cards, start=1)]
+    lines.append("")
+    if asked > MAX_GAMES:
+        lines.append(f"Por aqui monto até {MAX_GAMES} jogos por vez.")
+    if _integer(request, "tamanho") not in (0, DRAW_SIZE):
+        lines.append(f"Por aqui os jogos saem só com {DRAW_SIZE} dezenas.")
+    lines.append("Estes jogos não ficam salvos para a conferência.")
+    return "\n".join(lines)
+
+
+def _result(past: ContestHistory, contest: int, db_path: Path) -> str:
+    position = past.position(contest) if contest else len(past.draws) - 1
+    if position is None:
+        return f"O concurso {contest} não está no banco. O último é o {past.draws[-1].contest}."
+    draw = past.draws[position]
+    prizes = load_contest_prizes(db_path, contests=[draw.contest])[draw.contest]
+    lines = [f"🍀 *Concurso {draw.contest}*", str(draw.date), "", _join(draw.numbers)]
+    if prizes:
+        lines += ["", *(f"{hits} acertos: {format_brl(prizes[hits])}" for hits in sorted(prizes, reverse=True))]
+    return "\n".join(lines)
+
+
+def _cycle(past: ContestHistory) -> str:
+    cycle = past.cycles[-1]
+    if not cycle.missing:
+        return (
+            f"🔄 *Ciclo das dezenas*\nO ciclo fechou no concurso {cycle.last_contest}, "
+            f"depois de {cycle.length} concursos. O próximo concurso abre um novo."
+        )
+    return (
+        f"🔄 *Ciclo das dezenas*\nAberto no concurso {cycle.first_contest}, "
+        f"com {cycle.length} {'concurso' if cycle.length == 1 else 'concursos'} até o {cycle.last_contest}.\n\n"
+        f"Faltam sair: {_join(cycle.missing)}"
+    )
+
+
+def _pattern(past: ContestHistory, key: Any, window: int) -> str:
+    if key not in QUERY_LABELS:
+        return HELP_MESSAGE
+    rows = past.pattern_values(key, window)[:PATTERN_ROWS]
+    return "\n".join(
+        [f"📐 *{QUERY_LABELS[key]}*", _period(past, window), "", "Os valores mais comuns:"]
+        + [f"*{r.value}*: {_times(r.count)} ({_percent(r.share)})" for r in rows]
+    )
+
+
+def _card(past: ContestHistory, numbers: Sequence[Any]) -> str:
+    card = parse_card(" ".join(map(str, numbers)))
+    reading = past.read_card(card, learn_official_patterns(past.draws))
+    outside = [check for check in reading.checks if not check.inside]
+    lines = [f"🧾 *Seu cartão de {len(card)} dezenas*", _join(card), ""]
+    lines.append(f"Padrões dentro do normal: {len(reading.checks) - len(outside)} de {len(reading.checks)}")
+    lines += [f"• {c.label}: {c.value} (normal de {c.low} a {c.high})" for c in outside]
+    lines += ["", f"Se tivesse jogado nos {len(past.draws)} concursos:"]
+    lines += [f"{hits} acertos: {_times(count)}" for hits, count in sorted(reading.past_hits.items(), reverse=True)]
+    return "\n".join(lines)
+
+
+def _next_contest(db_path: Path) -> str:
+    now = datetime.now(UTC)
+    contest, closed_draw = next_contest(db_path, now)
+    draw = closed_draw or next_open_draw(now)
+    when = draw.astimezone(SAO_PAULO)
+    closes = bets_close(draw).astimezone(SAO_PAULO)
+    lines = [f"📅 *Concurso {contest}*" if contest else "📅 *Próximo concurso*"]
+    lines.append(f"Sorteio: {when:%d/%m/%Y às %H:%M} (horário de Brasília)")
+    lines.append("Apostas encerradas" if closes <= now else f"Apostas até {closes:%d/%m às %H:%M}")
+    return "\n".join(lines)

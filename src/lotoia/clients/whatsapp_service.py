@@ -47,6 +47,7 @@ from lotoia.clients.interactive_menu import (
     plan_generation_targets,
     set_awaiting_custom_quantity,
 )
+from lotoia.clients.owner_queries import answer_owner, is_bot_command, is_owner
 from lotoia.clients.message_parser import parse_whatsapp_message
 from lotoia.clients.draw_schedule import resolve_open_contest
 from lotoia.clients.result_conference_service import ResultConferenceService, parse_contest_number
@@ -368,8 +369,15 @@ def process_whatsapp_webhook(
     if subscription is not None:
         return subscription
 
-    result_conference = ResultConferenceService(db_path)
     state_repo = WhatsAppStateRepository(db_path)
+    if is_owner(phone) and text and not selection_id and not is_bot_command(text):
+        # A pergunta encerra um RESULTADO ou uma quantidade que tenha ficado pela metade.
+        if state_repo.is_awaiting_concurso(reply_phone):
+            state_repo.clear_awaiting_concurso(reply_phone)
+        clear_awaiting_custom_quantity(phone)
+        return {"status": "ok", "phone": reply_phone, "message": answer_owner(text, db_path=db_path)}
+
+    result_conference = ResultConferenceService(db_path)
     contest_number = parse_contest_number(text)
     awaiting_concurso = state_repo.is_awaiting_concurso(reply_phone)
 

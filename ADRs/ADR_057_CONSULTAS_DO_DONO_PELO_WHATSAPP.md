@@ -1,0 +1,25 @@
+# ADR 057 — Consultas do dono pelo WhatsApp em texto livre
+
+**Status:** Proposta; publicação depende da aprovação de Kleyson
+**Data:** 2026-12-31
+**Tipo:** Serviço externo novo (Gemini) e cartões por frequência, fora da geração oficial
+
+## Contexto
+
+Kleyson quer perguntar à LotoIA pelo WhatsApp, escrevendo como fala, e receber o que o sistema já
+calcula. Também quer jogos montados com as dezenas que mais saem.
+
+## Decisão
+
+1. Só o número do dono (`OWNER_WHATSAPP`) usa as consultas. Para os outros nada muda.
+2. O Gemini recebe só o texto da pergunta e devolve campos (tipo de consulta, janela, dezenas).
+   Ele não calcula nem escreve a resposta; os números saem dos concursos do banco.
+3. CPF, celular e outros números longos são retirados do texto antes do envio.
+4. Os cartões por frequência ou atraso (`frequency_cards.py`) usam só a ordem das dezenas. Não passam
+   pela Lei 15 nem a alteram, não são gravados e não chegam aos clientes.
+5. Sem chave, sem limite ou com o Gemini fora do ar, o dono recebe um aviso e o resto do bot segue.
+
+## Consequências
+
+- No plano grátis, o Google pode usar o texto das perguntas para melhorar os produtos dele.
+- Frequência passada não aumenta a chance de acerto; as respostas só descrevem o que já saiu.
