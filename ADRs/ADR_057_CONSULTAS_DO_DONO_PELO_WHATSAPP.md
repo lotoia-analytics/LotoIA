@@ -23,6 +23,8 @@ calcula. Também quer jogos montados com as dezenas que mais saem.
 7. Perguntas sobre um jogo inteiro ("esse jogo já fez 14?") são lidas sem o Gemini (`game_questions.py`). Só o
    concurso de onde o jogo veio muda o jogo da conversa; um concurso a conferir ou um limite não muda.
 8. A pergunta anterior só vai ao Gemini quando a nova é continuação dela, para o período não ser herdado.
+9. Um jogo não se repete no mesmo concurso (Kleyson, 2026-12-31). Os lotes do dono, do painel e do WhatsApp, são
+   comparados entre si; cada cliente, com os próprios jogos. Dois clientes podem receber jogos iguais.
 
 ## Consequências
 

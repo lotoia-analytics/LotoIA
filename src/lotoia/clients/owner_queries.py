@@ -42,6 +42,7 @@ from lotoia.clients.subscription import is_subscribe_request
 from lotoia.data.loader import load_draws_from_database
 from lotoia.generator.engine import generate_ranked_games
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL
+from lotoia.operations.contest_games import card_of, new_games, saved_cards
 from lotoia.operations.contest_prizes import load_contest_prizes, load_prize_rows
 from lotoia.public.persistence import GenerationEventRepository
 from lotoia.statistics.contest_queries import QUERY_LABELS, ContestHistory, parse_card
@@ -359,10 +360,17 @@ def _chosen_numbers(past: ContestHistory, numbers: list[int], window: int) -> st
     return "\n".join(["🔎 *Dezenas pedidas*", _period(past, window), "", *lines])
 
 
-def _save_games(cards: Sequence[Sequence[int]], base: str, db_path: Path) -> str:
+def _open_contest(db_path: Path) -> int | None:
+    try:
+        return resolve_open_contest(db_path)
+    except Exception as exc:  # noqa: BLE001 - os jogos chegam mesmo sem o concurso
+        logger.exception("OWNER_OPEN_CONTEST_ERROR error=%s", exc)
+        return None
+
+
+def _save_games(cards: Sequence[Sequence[int]], base: str, contest: int | None, db_path: Path) -> str:
     """Grava como lote do painel, que se confere sozinho quando sai o resultado do concurso."""
     try:
-        contest = resolve_open_contest(db_path)
         if contest is None:
             raise RuntimeError("concurso aberto não encontrado")
         event = GenerationEventRepository(db_path).insert(
@@ -393,14 +401,16 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: 
     base = base or "padrao_lotoia"
     if base == "padrao_lotoia" and (fixed or excluded):
         base = "mais_saem"  # O gerador da LotoIA não aceita dezenas fixas; o título diz a base usada.
+    contest = _open_contest(db_path)
+    known = saved_cards(contest, db_path)
+    skipped = 0
     if base == "padrao_lotoia":
-        games = generate_ranked_games(
-            total_games=count, seed=random.randint(1, 999999), ml_enabled=False, batch_label=BATCH_LABEL
-        )
-        cards = [
-            tuple(game.get("cartao_validado_lei15a") or game.get("numbers") or game["final_card_numbers"])
-            for game in games
-        ]
+        def generate(missing: int) -> list[dict[str, Any]]:
+            return generate_ranked_games(
+                total_games=missing, seed=random.randint(1, 999999), ml_enabled=False, batch_label=BATCH_LABEL
+            )
+
+        cards = [card_of(game) for game in new_games(generate, count, known)]
         period = f"Lidos todos os concursos até o {past.draws[-1].contest}"
     else:
         rows = past.number_stats(window)
@@ -411,7 +421,11 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: 
             sign = 1 if base == "mais_saem" else -1
             scores = {r.number: sign * r.count for r in rows}
             period = _period(past, window)
-        cards = frequency_cards(scores, count, fixed=fixed, excluded=excluded)
+        cards = frequency_cards(scores, count, fixed=fixed, excluded=excluded, known=known)
+        first = frequency_cards(scores, count, fixed=fixed, excluded=excluded)
+        skipped = len(set(first) & known)
+        if not cards:
+            return f"⚠️ Todos os jogos possíveis com esse pedido já estão salvos para o concurso {contest}."
     label = "Jogo" if len(cards) == 1 else f"{len(cards)} jogos"
     lines = [f"🎯 *{label} {_BASE_TITLES[base]}*", period]
     if fixed:
@@ -423,12 +437,19 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: 
     lines.append("")
     if unsaid and base == "padrao_lotoia":
         lines.append("Não identifiquei uma base no pedido, então usei o padrão da LotoIA.")
+    if skipped:
+        lines.append(
+            f"Troquei {skipped} {'jogo que já estava salvo' if skipped == 1 else 'jogos que já estavam salvos'} "
+            f"para o concurso {contest} pelos próximos da lista."
+        )
+    if len(cards) < count:
+        lines.append(f"Só {'havia 1 jogo novo' if len(cards) == 1 else f'havia {len(cards)} jogos novos'} com esse pedido.")
     if asked > MAX_GAMES:
         lines.append(f"Por aqui monto até {MAX_GAMES} jogos por vez.")
     if _integer(request, "tamanho") not in (0, DRAW_SIZE):
         lines.append(f"Por aqui os jogos saem só com {DRAW_SIZE} dezenas.")
     _remember_cards(cards)
-    lines.append(_save_games(cards, base, db_path))
+    lines.append(_save_games(cards, base, contest, db_path))
     return "\n".join(lines)
 
 

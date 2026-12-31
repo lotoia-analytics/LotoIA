@@ -15,9 +15,17 @@ SPARE_NUMBERS = 3
 
 
 def frequency_cards(
-    scores: Mapping[int, int], count: int, *, fixed: Collection[int] = (), excluded: Collection[int] = ()
+    scores: Mapping[int, int],
+    count: int,
+    *,
+    fixed: Collection[int] = (),
+    excluded: Collection[int] = (),
+    known: Collection[tuple[int, ...]] = (),
 ) -> list[tuple[int, ...]]:
-    """O primeiro cartão tem as dezenas de maior nota; os seguintes, as próximas maiores somas."""
+    """O primeiro cartão tem as dezenas de maior nota; os seguintes, as próximas maiores somas.
+
+    Pula os cartões de `known`. Devolve menos do que o pedido só quando as combinações acabam.
+    """
     keep, out = set(fixed), set(excluded)
     if keep & out:
         raise ValueError("A mesma dezena não pode ser fixa e ficar de fora.")
@@ -27,8 +35,10 @@ def frequency_cards(
     free = sorted((n for n in scores if n not in keep | out), key=lambda n: (-scores[n], n))
     if len(free) < missing:
         raise ValueError(f"Sobraram menos de {DRAW_SIZE} dezenas para montar o jogo.")
-    ranked = sorted(
-        combinations(free[: missing + SPARE_NUMBERS], missing),
-        key=lambda card: -sum(scores[n] for n in card),
-    )
-    return [tuple(sorted(keep.union(card))) for card in ranked[:count]]
+    taken = set(known)
+    for size in range(min(missing + SPARE_NUMBERS, len(free)), len(free) + 1):
+        ranked = sorted(combinations(free[:size], missing), key=lambda card: -sum(scores[n] for n in card))
+        cards = [card for card in (tuple(sorted(keep.union(rest))) for rest in ranked) if card not in taken]
+        if len(cards) >= count:
+            break
+    return cards[:count]

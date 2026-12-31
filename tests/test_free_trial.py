@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from random import Random
 
 import pytest
 
@@ -55,7 +56,10 @@ def db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.setattr(
         "lotoia.clients.whatsapp_service.generate_ranked_games",
-        lambda *, total_games, **_: [{"numbers": list(range(1, 16))} for _ in range(total_games)],
+        lambda *, total_games, seed, **_: [
+            {"numbers": sorted(Random(seed + n).sample(range(1, 26), 15)) if n else list(range(1, 16))}
+            for n in range(total_games)
+        ],
     )
     # Quem pede o teste já recebeu a apresentação; NEW_PHONE nunca falou com o bot.
     WhatsAppStateRepository(path).claim_first_contact(PHONE)

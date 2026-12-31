@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from random import Random
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ from lotoia.clients.subscription import STATE_NAME
 from lotoia.clients.whatsapp_service import process_whatsapp_webhook
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.database.database import LotofacilOfficialHistory, create_database, get_session
+from lotoia.operations.contest_games import new_games
 from lotoia.operations.lot_cards import load_latest_checks, load_lot_cards
 from lotoia.operations.lot_checking import check_ready_lots
 from lotoia.statistics.frequency_cards import frequency_cards
@@ -389,7 +391,7 @@ def test_free_query_knows_the_last_game_and_leaves_few_numbers_alone(db_path: Pa
 
 
 def test_plain_game_request_uses_the_lotoia_generator(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda **_: [{"numbers": list(HIGH)}])
+    monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda **_: [{"numbers": list(HIGH)}, {"numbers": list(LOW)}])
     unsaid = _ask(db_path, consulta="gerar_jogos", base="nao_informada")
     assert "11 12 13" in unsaid and "Não identifiquei uma base" in unsaid
     assert "Não identifiquei" not in _ask(db_path, consulta="gerar_jogos", base="padrao_lotoia")
@@ -618,3 +620,51 @@ def test_free_answer_names_pairs_and_runs(db_path: Path) -> None:
     fixed = gemini_reader.GAP_EXAMPLE.replace("= 13)", "= 1)")
     run, _ = _free(db_path, {"sql": fixed, "titulo": "Intervalo", "calculo": "x"})
     assert "concursos seguidos: *1*, do concurso: *3004*, ao concurso: *3004*" in run
+
+
+# --- Nunca o mesmo jogo no mesmo concurso (Kleyson, 31/12/2026) ---------------------
+
+
+@pytest.mark.parametrize("base", ["mais_saem", "menos_saem", "mais_atrasadas"])
+def test_owner_never_gets_the_same_game_twice(db_path: Path, base: str) -> None:
+    first = _ask(db_path, consulta="gerar_jogos", base=base, quantidade=3)
+    second = _ask(db_path, consulta="gerar_jogos", base=base, quantidade=5)
+    cards = [card for lot in load_lot_cards(db_path) for card in lot.cards]
+    assert len(cards) == len(set(cards)) == 8
+    assert "Troquei" not in first and "Troquei 3 jogos que já estavam salvos" in second
+
+
+def test_owner_pattern_games_are_not_repeated(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pool = [{"numbers": list(range(start, start + 15))} for start in range(1, 5)]
+    monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda total_games, **_: pool[: total_games + 1])
+    for _ in range(2):
+        assert "Salvos no lote" in _ask(db_path, consulta="gerar_jogos", base="padrao_lotoia")
+    cards = [card for lot in load_lot_cards(db_path) for card in lot.cards]
+    assert len(cards) == len(set(cards)) == 2
+
+
+def test_order_without_new_games_says_so(db_path: Path) -> None:
+    order = {"consulta": "gerar_jogos", "base": "mais_saem", "dezenas": list(range(1, 15))}
+    assert "Só havia" not in _ask(db_path, **order, quantidade=8)
+    assert "Só havia 3 jogos novos" in _ask(db_path, **order, quantidade=8)
+    assert "já estão salvos para o concurso" in _ask(db_path, **order)
+    assert len(load_lot_cards(db_path)) == 2
+
+
+def test_clients_get_new_games_but_may_match_each_other(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def generator(*, total_games: int, seed: int, **_: Any) -> list[dict[str, Any]]:
+        first = [{"numbers": list(LOW)}]
+        return (first + [{"numbers": sorted(Random(seed + n).sample(range(1, 26), 15))} for n in range(total_games)])[:total_games]
+
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.generate_ranked_games", generator)
+    sent = {}
+    for phone in (STRANGER, "5511977776666"):
+        ClientRepository(db_path).activate_client(phone=phone, plan="completo", valor_pago=9.9, name="A")
+        sent[phone] = [tuple(g["numbers"]) for _ in range(2) for g in _send(db_path, phone, "2 jogos")["games"]]
+        assert len(sent[phone]) == len(set(sent[phone])) == 4
+    assert all(tuple(LOW) in cards for cards in sent.values())
+
+
+def test_generator_that_only_repeats_is_refused() -> None:
+    with pytest.raises(RuntimeError):
+        new_games(lambda count: [{"numbers": list(LOW)}] * count, 2, set())
