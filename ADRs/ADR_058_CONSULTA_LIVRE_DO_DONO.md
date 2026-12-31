@@ -1,6 +1,6 @@
 # ADR 058 — Consulta livre do dono, com SQL montado pelo Gemini
 
-**Status:** Proposta; publicação depende da aprovação de Kleyson
+**Status:** Accepted (Kleyson, 2026-12-31)
 **Data:** 2026-12-31
 **Tipo:** Complementa a ADR 057
 

@@ -12,6 +12,7 @@ import random
 import re
 from collections.abc import Callable, Sequence
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,15 @@ from lotoia.clients.draw_schedule import (
     resolve_open_contest,
 )
 from lotoia.clients.free_trial import is_trial_request
+from lotoia.clients.game_questions import (
+    GameQuestion,
+    answer_game_question,
+    has_condition,
+    read_game_question,
+    written_card,
+)
+from lotoia.clients.game_questions import join_numbers as _join
+from lotoia.clients.game_questions import times as _times
 from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question, write_sql
 from lotoia.clients.interactive_menu import is_greeting
 from lotoia.clients.phone_utils import phone_lookup_candidates
@@ -83,21 +93,24 @@ _NEGATED = re.compile(r"\b(?:n[ãa]o|sem|evit\w*|exceto|menos (?:as|os)|tir\w*|e
 _WINDOW = re.compile(
     r"\b[úu]ltim[ao]s (\d{1,4})\b(?! (?:dezenas|n[úu]meros|jogos))|\b(\d{1,4}) [úu]ltim[ao]s\b", re.IGNORECASE
 )
-# Um jogo escrito ou colado: 15 dezenas ou mais na mesma linha. Datas e prêmios ficam em outras linhas.
-_WRITTEN_CARD = re.compile(r"(?<![\d/.,])\d{1,2}(?:[ \t,;.\-]+\d{1,2}){14,}(?![\d/])")
 _CONTEST = re.compile(r"\bconcurso\W{0,3}(?:n[º°o.]*\s*)?(\d{1,5})\b", re.IGNORECASE)
 _LAST_CONTEST = re.compile(r"\b[úu]ltim[ao] (?:concurso|resultado|sorteio)\b", re.IGNORECASE)
-_ALREADY = re.compile(
-    r"\bj[áa]\s+(?:tinham?\s+|havia\s+|foi\s+|foram\s+)?(?:sa[íi]\w*|sortead\w*|repeti\w*|deu)\b", re.IGNORECASE
-)
-_WHOLE_CARD = re.compile(
-    r"\b(?:ess[ea]s?|est[ea]s?)\s+(?:mesm[oa]s?\s+)?(?:jogos?|cart(?:ão|ao|ões|oes)|resultado|combina\w+|dezenas|n[úu]meros)\b"
-    r"|\bmesm[oa]s\s+(?:15\s+)?(?:dezenas|n[úu]meros)\b|\bmesmo\s+(?:jogo|resultado)\b",
+# Só estas frases dependem da pergunta anterior; uma pergunta completa não pode herdar o ano ou o dia dela.
+_CONTINUES = re.compile(
+    r"^e\b|\b(?:mesm[oa]s?|isso|disso|tamb[ée]m|[dn]?eles?|[dn]?elas?)\b"
+    r"|\b[dn]?ess[ea]s?\b(?!\s+(?:jogos?|cart\w+|volantes?|resultados?|combina\w+))",
     re.IGNORECASE,
 )
+_SHORT = re.compile(r"^(?:em|n?[oa]s?|d[eoa]s?|com|sem|s[óo]|desde|at[ée]|[úu]ltim[oa]s|\d+)\b", re.IGNORECASE)
+_ASKS = re.compile(r"\b(?:qua(?:l|is)|quant[oa]s?|quando|quem|jogos?|cart\w+|dezenas?|resultados?)\b", re.IGNORECASE)
+_BASE_LINE = re.compile(
+    r"^(?:Todos os|Últimos|Concursos? \d|Até o concurso|Lidos todos|Banco:).*", re.MULTILINE
+)
 _last_question: tuple[datetime, str] | None = None
-# Jogos da última resposta com dezenas inteiras; é a eles que "esse jogo" se refere.
-_last_cards: tuple[datetime, tuple[tuple[int, ...], ...]] | None = None
+# Jogos da última resposta com dezenas inteiras, e o concurso de onde vieram; é a eles que "esse jogo" se refere.
+_last_cards: tuple[datetime, tuple[tuple[int, ...], ...], int] | None = None
+# Concursos olhados na última resposta, para quem pergunta qual foi a base.
+_last_base = ""
 
 
 def is_owner(phone: str) -> bool:
@@ -141,26 +154,12 @@ def with_written_words(request: dict[str, Any], text: str) -> dict[str, Any]:
     return _with_written_card(found, text)
 
 
-def written_card(text: str) -> list[int]:
-    """As dezenas de um jogo escrito ou colado na mensagem; vazio quando não há um."""
-    for match in _WRITTEN_CARD.finditer(text):
-        numbers = [int(token) for token in re.findall(r"\d+", match[0])]
-        if len(set(numbers)) == len(numbers) and all(1 <= n <= TOTAL_NUMBERS for n in numbers):
-            return sorted(numbers)
-    return []
-
-
 def _with_written_card(request: dict[str, Any], text: str) -> dict[str, Any]:
-    """Lê aqui o jogo colado e reconhece "já saiu antes?", que não pode depender só do Gemini."""
+    """O cartão a analisar é o que está escrito, não o que o Gemini copiou."""
     found = dict(request)
-    card = written_card(text)
-    few_numbers = (
-        found.get("consulta") == "dezenas" and 0 < len(found.get("dezenas") or []) < DRAW_SIZE
-    ) or (found.get("consulta") == "livre" and re.search(r"(?<![\d/])\d{1,2}(?![\d/])", text) is not None)
-    if _ALREADY.search(text) and (card or (_WHOLE_CARD.search(text) and not few_numbers)):
-        found["consulta"] = "ja_saiu"
-    if found.get("consulta") not in {"ja_saiu", "analisar_cartao"}:
+    if found.get("consulta") != "analisar_cartao":
         return found
+    card = written_card(text)
     if card:
         found["dezenas"] = card
     contest = _CONTEST.search(text)
@@ -171,6 +170,13 @@ def _with_written_card(request: dict[str, Any], text: str) -> dict[str, Any]:
     return found
 
 
+def continues_previous(text: str) -> bool:
+    """Se a frase só se entende com a pergunta anterior, como "e em 2024?"."""
+    plain = " ".join(text.split())
+    short = len(plain.split()) <= 5 and _SHORT.search(plain) and not _ASKS.search(plain)
+    return bool(short) or _CONTINUES.search(plain) is not None
+
+
 def answer_owner(
     text: str,
     *,
@@ -179,23 +185,60 @@ def answer_owner(
     writer: Callable[..., dict[str, Any]] = write_sql,
 ) -> str:
     """Resposta pronta para o WhatsApp. Nunca levanta erro: o bot não pode parar por causa disto."""
-    global _last_question
+    global _last_question, _last_base
     now = datetime.now(UTC)
-    previous = _last_question[1] if _last_question and now - _last_question[0] < FOLLOW_UP_TTL else ""
+    fresh = _last_question is not None and now - _last_question[0] < FOLLOW_UP_TTL
+    previous = _last_question[1] if _last_question and fresh and continues_previous(text) else ""
+    base = _last_base if fresh else ""
     try:
-        read = reader(text, previous=previous)
-        request = with_written_words(read, text)
-        logger.info("OWNER_QUERY read=%s used=%s", read, request)
-        if request.get("consulta") == "livre":
-            message = _free_query(text, previous, writer, db_path)
+        question = read_game_question(text, following=_fresh_cards() is not None)
+        if question:
+            logger.info("OWNER_GAME_QUESTION used=%s", question)
+            message = _game_question(question, base, db_path)
         else:
-            message = build_answer(request, db_path=db_path)
+            read = reader(text, previous=previous)
+            request = with_written_words(read, text)
+            logger.info("OWNER_QUERY read=%s used=%s", read, request)
+            query = request.get("consulta")
+            if query == "livre" or (query == "ja_saiu" and has_condition(text)):
+                message = _free_query(text, previous, writer, db_path)
+            elif query == "ja_saiu":
+                message = _game_question(_question_read(request, text), base, db_path)
+            else:
+                message = build_answer(request, db_path=db_path)
     except (GeminiError, ValueError) as exc:
         return f"⚠️ {exc}"
     except Exception as exc:  # noqa: BLE001 - fronteira do WhatsApp
         logger.exception("OWNER_QUERY_ERROR error=%s", exc)
         return FAILED_MESSAGE
-    _last_question = (now, text)
+    # "e a 14?" seguido de "e a 15?" ainda depende da primeira pergunta.
+    _last_question = (now, f"{previous} {text}".strip()[-400:])
+    looked = _BASE_LINE.search(message)
+    _last_base = looked[0] if looked else ""
+    return message
+
+
+def _question_read(request: dict[str, Any], text: str) -> GameQuestion:
+    """Pergunta sobre um jogo que só o Gemini reconheceu; o que está escrito continua valendo mais."""
+    question = read_game_question(text, following=True, asked=True) or GameQuestion("geral")
+    if question.card or question.contest or question.checked or question.latest:
+        return question
+    numbers, contest = _numbers(request, "dezenas"), _integer(request, "concurso")
+    if len(numbers) == DRAW_SIZE:
+        return replace(question, card=tuple(numbers))
+    # Um concurso que só serve de limite na frase não é o do jogo.
+    return replace(question, contest=contest) if contest and not question.until else question
+
+
+def _game_question(question: GameQuestion, base: str, db_path: Path) -> str:
+    if question.aspect == "base" and base:
+        return f"🗂️ A última resposta usou esta base:\n{base}"
+    past = ContestHistory.build(load_draws_from_database(db_path))
+    request = {"dezenas": question.card, "concurso": question.contest, "ultimo": question.latest}
+    cards, contest = _cards_asked(past, request)
+    prizes = load_prize_rows(db_path) if question.aspect == "premio" else ()
+    message = answer_game_question(past, cards, question, contest=contest, prizes=prizes)
+    _remember_cards(cards, contest)
     return message
 
 
@@ -210,11 +253,11 @@ def build_answer(request: dict[str, Any], *, db_path: Path) -> str:
         return _result(past, _integer(request, "concurso"), db_path)
     if query == "ciclo":
         return _cycle(past)
-    if query in {"analisar_cartao", "ja_saiu"}:
-        cards = _cards_asked(past, request)
-        if query == "ja_saiu":
-            return _already_drawn(past, cards, _integer(request, "concurso"))
-        return _card(past, cards[0])
+    if query == "ja_saiu":
+        return _game_question(_question_read(request, ""), "", db_path)
+    if query == "analisar_cartao":
+        cards, contest = _cards_asked(past, request)
+        return _card(past, cards[0], contest)
     window = min(_integer(request, "concursos") or len(past.draws), len(past.draws))
     if query == "padrao":
         return _pattern(past, request.get("padrao"), window)
@@ -228,55 +271,35 @@ def build_answer(request: dict[str, Any], *, db_path: Path) -> str:
     return _frequency(past, window, size, least=request.get("ordem") == "menos")
 
 
-def _remember_cards(cards: Sequence[Sequence[int]]) -> None:
+def _remember_cards(cards: Sequence[Sequence[int]], contest: int = 0) -> None:
     global _last_cards
-    _last_cards = (datetime.now(UTC), tuple(tuple(sorted(card)) for card in cards))
+    _last_cards = (datetime.now(UTC), tuple(tuple(sorted(card)) for card in cards), contest)
 
 
-def _cards_asked(past: ContestHistory, request: dict[str, Any]) -> list[tuple[int, ...]]:
-    """O jogo escrito, o do concurso citado, o da última resposta ou, sem nada disso, o último resultado."""
+def _fresh_cards() -> tuple[tuple[tuple[int, ...], ...], int] | None:
+    if _last_cards and datetime.now(UTC) - _last_cards[0] < FOLLOW_UP_TTL:
+        return _last_cards[1], _last_cards[2]
+    return None
+
+
+def _cards_asked(past: ContestHistory, request: dict[str, Any]) -> tuple[list[tuple[int, ...]], int]:
+    """O jogo escrito, o do concurso citado, o da última resposta ou, sem nada disso, o último resultado.
+
+    Vem com o concurso de onde o jogo saiu, ou zero.
+    """
     numbers = _numbers(request, "dezenas")
     if numbers:
-        return [parse_card(" ".join(map(str, numbers)))]
+        return [parse_card(" ".join(map(str, numbers)))], _integer(request, "concurso")
     contest = _integer(request, "concurso")
     if contest:
         position = past.position(contest)
         if position is None:
             raise ValueError(f"O concurso {contest} não está no banco. O último é o {past.draws[-1].contest}.")
-        return [tuple(sorted(past.draws[position].numbers))]
-    if not request.get("ultimo") and _last_cards and datetime.now(UTC) - _last_cards[0] < FOLLOW_UP_TTL:
-        return list(_last_cards[1])
-    return [tuple(sorted(past.draws[-1].numbers))]
-
-
-def _already_drawn(past: ContestHistory, cards: Sequence[tuple[int, ...]], contest: int) -> str:
-    """Compara cada jogo com todos os concursos. O próprio concurso perguntado não conta como repetição."""
-    one = len(cards) == 1
-    lines = ["🔁 *Esse jogo já saiu?*" if one else "🔁 *Esses jogos já saíram?*", _period(past, len(past.draws))]
-    for index, card in enumerate(cards, start=1):
-        hits = {draw.contest: len(set(card) & set(draw.numbers)) for draw in past.draws}
-        same = [number for number, value in hits.items() if value == DRAW_SIZE]
-        # Sem o número do concurso, o jogo do último resultado é ele mesmo.
-        own = contest if contest in same else past.draws[-1].contest if past.draws[-1].contest in same else 0
-        before = [number for number in same if number != own]
-        lines += ["", *([] if one else [f"Jogo {index:02d}:"]), _join(card), ""]
-        if before:
-            listed = ", ".join(map(str, before[-5:]))
-            lines.append(f"Sim, saiu {_times(len(before))}: {'concurso' if len(before) == 1 else 'concursos'} {listed}.")
-            if own:
-                lines.append(f"Além do próprio concurso {own}.")
-            continue
-        lines.append(f"Não. Só saiu no próprio concurso {own}." if own else "Não, nunca saiu.")
-        others = {number: value for number, value in hits.items() if number != own}
-        if others:
-            best = max(others.values())
-            close = [number for number, value in others.items() if value == best]
-            lines.append(
-                f"O mais perto foram {best} dezenas iguais, {_times(len(close))}"
-                f"{', a última' if len(close) > 1 else ','} no concurso {close[-1]}."
-            )
-    _remember_cards(cards)
-    return "\n".join(lines)
+        return [tuple(sorted(past.draws[position].numbers))], contest
+    fresh = _fresh_cards()
+    if fresh and not request.get("ultimo"):
+        return list(fresh[0]), fresh[1]
+    return [tuple(sorted(past.draws[-1].numbers))], past.draws[-1].contest
 
 
 def _integer(request: dict[str, Any], key: str) -> int:
@@ -292,16 +315,8 @@ def _numbers(request: dict[str, Any], key: str) -> list[int]:
     return numbers
 
 
-def _join(numbers: Sequence[int]) -> str:
-    return " ".join(f"{number:02d}" for number in sorted(numbers))
-
-
 def _percent(share: float) -> str:
     return f"{share * 100:.1f}%".replace(".", ",")
-
-
-def _times(count: int) -> str:
-    return "1 vez" if count == 1 else f"{count} vezes"
 
 
 def _period(past: ContestHistory, window: int) -> str:
@@ -422,7 +437,7 @@ def _result(past: ContestHistory, contest: int, db_path: Path) -> str:
     if position is None:
         return f"O concurso {contest} não está no banco. O último é o {past.draws[-1].contest}."
     draw = past.draws[position]
-    _remember_cards([draw.numbers])
+    _remember_cards([draw.numbers], draw.contest)
     prizes = load_contest_prizes(db_path, contests=[draw.contest])[draw.contest]
     lines = [f"🍀 *Concurso {draw.contest}*", str(draw.date), "", _join(draw.numbers)]
     if prizes:
@@ -454,8 +469,8 @@ def _pattern(past: ContestHistory, key: Any, window: int) -> str:
     )
 
 
-def _card(past: ContestHistory, card: tuple[int, ...]) -> str:
-    _remember_cards([card])
+def _card(past: ContestHistory, card: tuple[int, ...], contest: int) -> str:
+    _remember_cards([card], contest)
     reading = past.read_card(card, learn_official_patterns(past.draws))
     outside = [check for check in reading.checks if not check.inside]
     lines = [f"🧾 *Seu cartão de {len(card)} dezenas*", _join(card), ""]
@@ -470,14 +485,14 @@ def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]],
     """Pergunta fora da lista: o Gemini monta a consulta e ela roda só na cópia dos sorteios."""
     past = ContestHistory.build(load_draws_from_database(db_path))
     prizes = load_prize_rows(db_path)
-    fresh = _last_cards and datetime.now(UTC) - _last_cards[0] < FOLLOW_UP_TTL
-    shown = _join(_last_cards[1][0]) if fresh and len(_last_cards[1]) == 1 else ""
+    fresh = _fresh_cards()
+    shown = _join(fresh[0][0]) if fresh and len(fresh[0]) == 1 else ""
     failed: tuple[str, str] | None = None
     with closing(build_sandbox(past, prizes)) as base:
         for _ in range(2):
             plan = writer(text, previous=previous, shown=shown, failed=failed)
             sql = str(plan.get("sql") or "").strip()
-            about = " ".join(str(plan.get("calculo") or "").split())[:300]
+            about = _free_words(plan.get("calculo"))[:300]
             if not sql:
                 reason = f"\n{about}" if about else ""
                 return f"Não consigo responder isso com os resultados dos concursos.{reason}"
@@ -488,7 +503,7 @@ def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]],
                 failed = (sql, str(exc))
                 continue
             logger.info("OWNER_FREE_QUERY sql=%s rows=%s", sql[:1000], len(result.rows))
-            title = " ".join(str(plan.get("titulo") or "").replace("*", "").split())[:80] or "Resultado"
+            title = _free_words(plan.get("titulo"))[:80] or "Resultado"
             return _free_answer(title, about, result, past, prizes)
     return "Não consegui montar essa conta. Tente perguntar de outro jeito, com mais detalhes."
 
@@ -513,17 +528,30 @@ def _free_value(column: str, value: Any) -> str:
     return text[:200]
 
 
+def _free_name(column: str, value: Any) -> str:
+    """Nome da coluna; "07 10" numa coluna "dezena" é uma dupla."""
+    if column.lower() in {"dezena", "dezenas"} and re.fullmatch(r"\d{1,2}(?:\D+\d{1,2})+", str(value)):
+        count = len(re.findall(r"\d+", str(value)))
+        return {2: "dupla", 3: "trio", 4: "quadra", 5: "quina"}.get(count, "dezenas")
+    return column.replace("_", " ")
+
+
+def _free_words(text: Any) -> str:
+    """Texto do Gemini numa linha só, com o erro que ele já cometeu corrigido."""
+    plain = " ".join(str(text or "").replace("*", "").split())
+    return re.sub(r"\b(s)ortid([ao]s?)\b", r"\1ortead\2", plain, flags=re.IGNORECASE)
+
+
 def _free_answer(
     title: str, about: str, result: SandboxResult, past: ContestHistory, prizes: Sequence[tuple[int, int, float, int]]
 ) -> str:
-    names = [column.replace("_", " ") for column in result.columns]
     lines = [f"🧮 *{title}*", ""]
     for row in result.rows:
         lines.append(
             "• "
             + ", ".join(
-                f"{name}: *{_free_value(column, value)}*"
-                for name, column, value in zip(names, result.columns, row, strict=True)
+                f"{_free_name(column, value)}: *{_free_value(column, value)}*"
+                for column, value in zip(result.columns, row, strict=True)
             )
         )
     if not result.rows:
