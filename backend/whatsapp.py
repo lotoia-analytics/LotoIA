@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from lotoia.clients.plan_entitlements import is_valid_activation_plan, resolve_plan_for_activation
 from lotoia.clients.deploy_info import build_deploy_info
 from lotoia.clients.evolution_client import EvolutionApiClient
+from lotoia.clients.webhook_origin import TOKEN_HEADER, WebhookOrigin
 from lotoia.clients.whatsapp_service import (
     activate_client,
     deliver_whatsapp_webhook,
@@ -21,6 +22,13 @@ from lotoia.database.database import DEFAULT_DATABASE_PATH
 
 router = APIRouter(tags=["whatsapp"])
 logger = logging.getLogger(__name__)
+webhook_origin = WebhookOrigin.from_env()
+
+
+def require_webhook_origin(token: str = Header(default="", alias=TOKEN_HEADER)) -> None:
+    if not webhook_origin.accepts(token):
+        logger.warning("WEBHOOK_ORIGIN: chamada ao webhook recusada")
+        raise HTTPException(status_code=401, detail="Não autorizado.")
 
 
 def require_admin_token(x_lotoia_admin_token: str = Header(default="")) -> None:
@@ -53,7 +61,7 @@ def whatsapp_status() -> dict[str, object]:
     }
 
 
-@router.post("/whatsapp/webhook")
+@router.post("/whatsapp/webhook", dependencies=[Depends(require_webhook_origin)])
 def whatsapp_webhook(payload: dict[str, Any]) -> JSONResponse:
     try:
         result = deliver_whatsapp_webhook(payload, db_path=DEFAULT_DATABASE_PATH)

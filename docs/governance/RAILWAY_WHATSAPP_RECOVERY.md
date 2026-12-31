@@ -105,6 +105,9 @@ https://<seu-backend>/whatsapp/webhook
 
 Eventos: `MESSAGES_UPSERT` (ou equivalente inbound).
 
+O webhook precisa ser o da **instância**, não o global. O próprio bot grava nele o cabeçalho
+`x-lotoia-webhook-token` ao ligar e confere de novo a cada 10 minutos; não é preciso cadastrar nada.
+
 ---
 
 ## Passo 5 — Evolution API no ar
@@ -123,6 +126,7 @@ Eventos: `MESSAGES_UPSERT` (ou equivalente inbound).
 | "Plano expirou" | `data_expiracao` vencida | Renovar assinatura |
 | "Erro ao gerar jogos" | Falha na geração (DB/engine) | Logs do backend |
 | Silêncio total | Webhook não chega / backend down | Passos 1–4 |
+| Silêncio com `WEBHOOK_ORIGIN: chamada ao webhook recusada` nos logs | A Evolution perdeu o cabeçalho (instância recriada) | O bot regrava em até 10 minutos; reiniciar o backend resolve na hora |
 | Jogos gerados mas não entregues | Evolution delivery fail | Logs `EVOLUTION_DELIVERY_FAILED` |
 
 ---
