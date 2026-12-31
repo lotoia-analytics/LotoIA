@@ -32,6 +32,7 @@ QUERIES = (
     "ciclo",
     "padrao",
     "analisar_cartao",
+    "ja_saiu",
     "proximo_concurso",
     "ajuda",
 )
@@ -69,6 +70,8 @@ consulta:
 - ciclo: ciclo das dezenas, quais faltam para fechar.
 - padrao: com que frequência sai cada valor de um padrão; escolha em "padrao".
 - analisar_cartao: avaliar um cartão de 15 dezenas ou mais que a pessoa mandou.
+- ja_saiu: se um jogo inteiro, ou as 15 dezenas de um concurso, já tinha sido sorteado igual antes, ou
+  quantas vezes; vale também para "esse jogo" e "essas dezenas", ditos da resposta anterior do bot.
 - proximo_concurso: número, dia ou hora do próximo sorteio.
 - ajuda: qualquer outro assunto, conversa, outra loteria (Mega-Sena, Lotofácil Turbo) ou pedido confuso.
 
@@ -81,7 +84,7 @@ Campos:
   se basear, e nas outras consultas, "{NOT_SAID}".
 - dezenas: em gerar_jogos, as dezenas fixas. excluir: as que não podem entrar.
 - tamanho: dezenas por jogo, se a pessoa disse.
-- concurso: número do concurso em resultado. Omita para o último.
+- concurso: número do concurso em resultado ou ja_saiu. Omita para o último ou se a pessoa não disse.
 - padrao: {"; ".join(f"{key} = {label}" for key, label in QUERY_LABELS.items())}.
 
 Se vier uma pergunta anterior, use-a só para completar a atual ("e nos últimos 50?").
