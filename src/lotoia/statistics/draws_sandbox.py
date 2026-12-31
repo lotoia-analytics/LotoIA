@@ -103,7 +103,11 @@ def build_sandbox(
             for n in range(1, TOTAL_NUMBERS + 1)
         ),
     )
-    base.executemany("INSERT INTO premios VALUES (?,?,?,?)", prizes)
+    # Sem ganhador o valor gravado é 0; vazio, ele fica fora do menor prêmio e da média.
+    base.executemany(
+        "INSERT INTO premios VALUES (?,?,?,?)",
+        ((contest, hits, value if winners else None, winners) for contest, hits, value, winners in prizes),
+    )
     base.commit()
     base.execute("PRAGMA query_only = ON")
     base.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 100_000)

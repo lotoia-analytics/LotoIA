@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -110,3 +111,11 @@ def test_endless_query_is_stopped(base: sqlite3.Connection) -> None:
         )
     assert time.monotonic() - started < 2
     assert _rows(base, "SELECT count(*) FROM concursos") == [(3,)]
+
+
+def test_tier_without_winners_stays_out_of_the_lowest_and_average_prize() -> None:
+    draws = [Draw(contest=n, date="01/12/2026", numbers=LOW) for n in (1, 2, 3)]
+    prizes = [(1, 15, 100.0, 1), (2, 15, 0.0, 0), (3, 15, 300.0, 2)]
+    with closing(build_sandbox(ContestHistory.build(draws), prizes)) as connection:
+        sql = "SELECT min(valor), avg(valor), count(valor), sum(ganhadores = 0) FROM premios WHERE acertos = 15"
+        assert run_query(connection, sql, limit=5).rows == ((100.0, 200.0, 2, 1),)
