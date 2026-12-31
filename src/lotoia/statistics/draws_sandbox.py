@@ -52,7 +52,7 @@ class SandboxResult:
     tables: frozenset[str]
 
 
-def _date_parts(text: str) -> tuple[Any, ...]:
+def date_parts(text: str) -> tuple[Any, ...]:
     for pattern in ("%d/%m/%Y", "%Y-%m-%d"):
         try:
             day = datetime.strptime(str(text).strip(), pattern).date()
@@ -77,7 +77,7 @@ def build_sandbox(
         (
             (
                 draw.contest,
-                *_date_parts(draw.date),
+                *date_parts(draw.date),
                 " ".join(f"{n:02d}" for n in sorted(draw.numbers)),
                 sums[i],
                 marks["pares"][i],

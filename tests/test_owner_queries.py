@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import UTC, datetime
+from itertools import combinations
 from pathlib import Path
 from random import Random
 from typing import Any
@@ -11,17 +13,19 @@ from uuid import uuid4
 
 import pytest
 
-from lotoia.clients import game_questions, gemini_reader, owner_queries
+from lotoia.clients import game_questions, gemini_reader, group_questions, owner_queries
 from lotoia.clients.gemini_reader import GeminiError, read_question, safe_text
 from lotoia.clients.repository import ClientRepository
 from lotoia.clients.subscription import STATE_NAME
 from lotoia.clients.whatsapp_service import process_whatsapp_webhook
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
 from lotoia.database.database import LotofacilOfficialHistory, create_database, get_session
+from lotoia.models.draw import Draw
 from lotoia.operations.contest_games import new_games
 from lotoia.operations.lot_cards import load_latest_checks, load_lot_cards
 from lotoia.operations.lot_checking import check_ready_lots
 from lotoia.statistics.frequency_cards import frequency_cards
+from lotoia.statistics.number_groups import rank_groups
 
 OWNER, OWNER_SHORT, STRANGER = "5566992358330", "556692358330", "5511988887777"
 LOW, HIGH = range(1, 16), range(11, 26)
@@ -298,7 +302,7 @@ def test_written_card_formats() -> None:
         assert owner_queries.written_card(f"analise {separator.join(f'{n:02d}' for n in LOW)}.") == list(LOW)
 
 
-def _free(db_path: Path, *plans: dict[str, Any], text: str = "qual dupla mais saiu?") -> tuple[str, list[dict[str, Any]]]:
+def _free(db_path: Path, *plans: dict[str, Any], text: str = "qual dupla mais saiu em março?") -> tuple[str, list[dict[str, Any]]]:
     calls: list[dict[str, Any]] = []
 
     def writer(_: str, **context: Any) -> dict[str, Any]:
@@ -604,7 +608,7 @@ def test_only_a_continuation_carries_the_previous_question(db_path: Path) -> Non
         seen.append(previous)
         return {"consulta": "ajuda"}
 
-    first = "Qual dupla mais saiu nas segundas de 2025?"
+    first = "Qual dupla mais saiu em março de 2025?"
     for text in (first, "Qual foi o maior intervalo sem sair a dezena 13?", "e a dezena 14?", "e a 15?", "em 2024"):
         owner_queries.answer_owner(text, db_path=db_path, reader=reader)
     assert seen[:3] == ["", "", "Qual foi o maior intervalo sem sair a dezena 13?"]
@@ -668,3 +672,87 @@ def test_clients_get_new_games_but_may_match_each_other(db_path: Path, monkeypat
 def test_generator_that_only_repeats_is_refused() -> None:
     with pytest.raises(RuntimeError):
         new_games(lambda count: [{"numbers": list(LOW)}] * count, 2, set())
+
+
+# --- Grupos de dezenas que mais saíram juntos (pergunta de Kleyson em 31/12/2026) ----
+
+
+def test_groups_match_a_plain_count() -> None:
+    draws = [Draw(contest=n, date="", numbers=sorted(Random(n).sample(range(1, 26), 15))) for n in range(1, 61)]
+    for size in (2, 3, 7, 13, 15):
+        counted: Counter[tuple[int, ...]] = Counter()
+        for draw in draws:
+            counted.update(combinations(draw.numbers, size))
+        found = rank_groups(draws, size, 10)
+        best = max(counted.values())
+        assert (found.best, found.tied) == (best, sum(value == best for value in counted.values()))
+        assert [len(g.contests) for g in found.groups] == [value for _, value in counted.most_common(10)]
+        assert all(counted[g.numbers] == len(g.contests) for g in found.groups)
+
+
+def test_repeated_groups_answer_without_gemini(db_path: Path) -> None:
+    message = _no_gemini(db_path, "Quais as 14 dezenas iguais que mais se repetiram ?")
+    assert "Grupos de 14 dezenas" in message and "O máximo foi 3 vezes, com 15 empatados." in message
+    assert "Mostro 10." in message and "3 vezes: concursos 3001, 3002 e 3003" in message
+    whole = _no_gemini(db_path, "mesmas 15 dezenas que mais se repetiram")
+    assert "01 02 03 04 05 06 07 08 09 10 11 12 13 14 15" in whole and "empatad" not in whole
+    assert "saiu mais de uma vez" in _no_gemini(db_path, "grupos de 13 dezenas que mais saíram no último ano 2026 do 3003 ao 3004")
+    assert "Não há concursos" in _no_gemini(db_path, "qual dupla mais saiu em 2010?")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Quais as 13 dezenas iguais que mais se repetiram ?", {"size": 13}),
+        ("quais 13 números mais saíram juntos?", {"size": 13}),
+        ("as 5 duplas que mais saíram nos últimos 200 concursos", {"size": 2, "quantity": 5, "last": 200}),
+        ("combinações de quatorze dezenas mais repetidas", {"size": 14}),
+        ("Qual dupla mais saiu nas segundas de 2026?", {"size": 2, "weekday": "segunda", "year": 2026}),
+        ("trio que mais saiu do 3000 ao 3500", {"size": 3, "first_contest": 3000, "last_contest": 3500}),
+    ],
+)
+def test_group_questions(text: str, expected: dict[str, Any]) -> None:
+    assert group_questions.read_group_question(text) == group_questions.GroupQuestion(**expected)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "quais as 13 dezenas que mais saíram?",
+        "qual dupla mais saiu com a 13?",
+        "qual dupla menos saiu?",
+        "qual trio de pares mais saiu?",
+        "faça um jogo com a dupla que mais saiu",
+        "números que mais saem na quina",
+        "quantas vezes esse jogo fez 13 dezenas iguais?",
+        "qual dupla mais saiu em março?",
+    ],
+)
+def test_not_a_group_question(text: str) -> None:
+    assert group_questions.read_group_question(text) is None
+
+
+def test_group_follow_up_keeps_the_period(db_path: Path) -> None:
+    _no_gemini(db_path, "grupos de 13 dezenas que mais saíram nos últimos 2 concursos")
+    message = _answer(db_path, "e de 14?", consulta="grupos", tamanho=14)
+    assert "Grupos de 14 dezenas" in message and "2 concursos, do 3003 ao 3004" in message
+
+
+def test_group_with_a_condition_goes_to_the_free_query(db_path: Path) -> None:
+    calls = []
+
+    def writer(*_: Any, **__: Any) -> dict[str, Any]:
+        calls.append(1)
+        return {"sql": "SELECT 1 AS vezes", "titulo": "x", "calculo": "x"}
+
+    reader = lambda *_, **__: {"consulta": "grupos", "tamanho": 2}  # noqa: E731
+    owner_queries.answer_owner("qual dupla mais saiu com a 13?", db_path=db_path, reader=reader, writer=writer)
+    assert calls
+
+
+def test_refusal_has_no_technical_words(db_path: Path) -> None:
+    technical = "Nao e possivel gerar combinacoes com consultas SQL simples devido aos limites de desempenho."
+    message, _ = _free(db_path, {"sql": "", "calculo": technical})
+    assert "SQL" not in message and "Tente perguntar de outro jeito" in message
+    message, _ = _free(db_path, {"sql": "", "calculo": "O horário do sorteio não está guardado."})
+    assert "O horário do sorteio não está guardado." in message
