@@ -94,7 +94,7 @@ Campos:
 - concurso: número do concurso em resultado ou ja_saiu. Omita para o último ou se a pessoa não disse.
 - padrao: {"; ".join(f"{key} = {label}" for key, label in QUERY_LABELS.items())}.
 
-Se vier uma pergunta anterior, use-a só para completar a atual ("e nos últimos 50?").
+Se vier uma pergunta anterior, a atual é continuação dela ("e nos últimos 50?"): complete o que falta e troque o que mudou.
 
 Exemplo: "faça um jogo de 15 dezenas baseado nos números que mais saem" é gerar_jogos com base mais_saem,
 quantidade 1, tamanho 15, concursos 0 e ordem {NOT_SAID}."""
@@ -176,6 +176,13 @@ SQL_SCHEMA: dict[str, Any] = {
     "required": ["sql", "titulo", "calculo"],
 }
 
+GAP_EXAMPLE = """WITH fora AS (SELECT concurso, concurso - row_number() OVER (ORDER BY concurso) AS trecho
+    FROM concursos WHERE concurso NOT IN (SELECT concurso FROM sorteadas WHERE dezena = 13)),
+  trechos AS (SELECT count(*) AS concursos_seguidos, min(concurso) AS do_concurso, max(concurso) AS ao_concurso
+    FROM fora GROUP BY trecho)
+  SELECT * FROM trechos WHERE concursos_seguidos = (SELECT max(concursos_seguidos) FROM trechos)
+  ORDER BY do_concurso DESC LIMIT 15"""
+
 SQL_INSTRUCTION = f"""Você escreve UMA consulta SQLite (SELECT ou WITH, sem RECURSIVE) que responde a uma pergunta
 sobre a Lotofácil da Caixa. Outra pessoa executa a consulta; você não vê os dados. Nunca escreva resultados.
 
@@ -196,10 +203,18 @@ Regras:
 - Ordene do mais importante para o menos e use LIMIT 15 ou menos.
 - Dê às colunas nomes curtos em português, sem acento: "vezes", "concurso", "dezena". Use "dezena" ou
   "dezena_1", "dezena_2" para dezenas, "percentual" para porcentagem de 0 a 100 e "valor" para reais.
+- Sem período na pergunta, use todos os concursos. Se vier uma pergunta anterior, a atual é
+  continuação dela: complete o que falta, inclusive o período, e troque o que mudou.
+- Em calculo, diga sempre o período usado.
+- "vezes" é só para quantas vezes algo aconteceu. Concursos em sequência vão em "concursos_seguidos".
+- Intervalo ou sequência: mostre também o primeiro e o último concurso, em "do_concurso" e "ao_concurso", e todos os
+  empatados. Conte também o trecho ainda aberto. Modelo, para o maior intervalo sem a dezena 13:
+  {GAP_EXAMPLE}
+- Uma dupla, um trio ou um grupo numa coluna só se chama "dupla", "trio" ou "grupo", nunca "dezena".
 - Uma dezena que não saiu nenhuma vez também conta: parta da tabela dezenas quando isso importar.
 
 Campos:
-- titulo: o que a resposta mostra, em até 60 letras, sem afirmar o resultado.
+- titulo: o que a resposta mostra, em até 60 letras, sem afirmar o resultado. Escreva "sorteadas", nunca "sortidas".
 - calculo: em uma frase simples, o que foi contado e em quais concursos, sem termos técnicos.
 - sql: vazio se as tabelas não respondem à pergunta, se ela pedir previsão ou não for sobre a Lotofácil; nesse
   caso explique o motivo em calculo."""

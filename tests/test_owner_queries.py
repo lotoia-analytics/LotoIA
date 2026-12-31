@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from lotoia.clients import gemini_reader, owner_queries
+from lotoia.clients import game_questions, gemini_reader, owner_queries
 from lotoia.clients.gemini_reader import GeminiError, read_question, safe_text
 from lotoia.clients.repository import ClientRepository
 from lotoia.clients.subscription import STATE_NAME
@@ -29,6 +29,7 @@ LOW, HIGH = range(1, 16), range(11, 26)
 def _clean(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(owner_queries, "_last_question", None)
     monkeypatch.setattr(owner_queries, "_last_cards", None)
+    monkeypatch.setattr(owner_queries, "_last_base", "")
     monkeypatch.setattr(gemini_reader.time, "sleep", lambda _: None)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
@@ -249,16 +250,17 @@ def test_was_this_game_drawn_before(db_path: Path, text: str, query: str) -> Non
     assert "Concurso 3004" in _answer(db_path, "Qual foi o último resultado?", consulta="resultado")
     message = _answer(db_path, text, consulta=query)
     assert "11 12 13 14 15 16 17 18 19 20 21 22 23 24 25" in message
-    assert "Não. Só saiu no próprio concurso 3004." in message
+    counted = "quantas vezes" in text.lower()
+    assert ("1 vez, só" if counted else "Não. Só saiu") + " no próprio concurso 3004." in message
     assert "5 dezenas iguais, 3 vezes, a última no concurso 3003" in message
 
 
 def test_repeated_game_lists_the_other_contests(db_path: Path) -> None:
     message = _answer(db_path, "as dezenas do concurso 3003 já saíram antes?", consulta="ja_saiu")
-    assert "Sim, saiu 2 vezes: concursos 3001, 3002." in message
+    assert "Sim, saiu 2 vezes: concursos 3001 e 3002." in message
     assert "Além do próprio concurso 3003." in message
     typed = _answer(db_path, "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 já saiu?", consulta="ajuda")
-    assert "Sim, saiu 3 vezes: concursos 3001, 3002, 3003." in typed
+    assert "Sim, saiu 3 vezes: concursos 3001, 3002 e 3003." in typed
 
 
 def test_this_game_means_the_games_just_sent(db_path: Path) -> None:
@@ -272,7 +274,7 @@ def test_this_game_means_the_games_just_sent(db_path: Path) -> None:
 
 def test_old_answers_are_not_this_game(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     old = datetime.now(UTC) - 2 * owner_queries.FOLLOW_UP_TTL
-    monkeypatch.setattr(owner_queries, "_last_cards", (old, (tuple(LOW),)))
+    monkeypatch.setattr(owner_queries, "_last_cards", (old, (tuple(LOW),), 0))
     assert "próprio concurso 3004" in _answer(db_path, "esse jogo já saiu?", consulta="ja_saiu")
 
 
@@ -412,7 +414,7 @@ def test_follow_up_carries_the_previous_question(db_path: Path) -> None:
         seen.append(previous)
         return {"consulta": "ajuda"}
 
-    for text in ("primeira", "segunda"):
+    for text in ("primeira", "e a segunda"):
         owner_queries.answer_owner(text, db_path=db_path, reader=reader)
     assert seen == ["", "primeira"]
 
@@ -494,3 +496,99 @@ def test_busy_google_is_tried_once_more(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("GEMINI_API_KEY", "k")
     google = _Google((503, {}), (200, {"consulta": "atraso"}))
     assert read_question("atrasadas?", session=google) == {"consulta": "atraso"}
+
+
+# --- Perguntas sobre um jogo, testadas por Kleyson em 30/12/2026 -------------------
+
+
+def _no_gemini(db_path: Path, text: str) -> str:
+    return owner_queries.answer_owner(text, db_path=db_path, reader=lambda *_, **__: pytest.fail("foi ao Gemini"))
+
+
+def test_each_question_about_a_game_gets_its_own_answer(db_path: Path) -> None:
+    """O jogo da conversa é o do 3004 (11 a 25); os outros concursos têm de 01 a 15, 5 iguais."""
+    for text, expected in [
+        ("o jogo do concurso 3004 já saiu antes?", "Não. Só saiu no próprio concurso 3004."),
+        ("Em quantos concursos até o 3004 esse jogo apareceu?", "1 vez, só no próprio concurso 3004."),
+        ("Quantas vezes esse jogo saiu no concurso 3002?", "Nenhuma. Esse jogo não saiu no concurso 3002."),
+        ("Qual foi a menor aproximação (mínimo de acertos) desse jogo?", "Mínimo: 5 acertos, 3 vezes"),
+        ("maior aproximação desse jogo?", "Máximo: 5 acertos, 3 vezes, concursos 3001, 3002 e 3003."),
+        ("Quantas vezes esse jogo já bateu 5 dezenas?", "5 acertos: 3 vezes"),
+        ("Em qual concurso foi a última ocorrência de 5 acertos desse jogo?", "foi no concurso 3003. Ao todo, 3 vezes."),
+        ("Esse jogo já fez 14 ou 15 pontos em algum concurso anterior ao 3004?", "Não, nunca fez."),
+        ("esse jogo é inédito?", "É inédito. Só saiu no próprio concurso 3004."),
+        ("Tirando o próprio concurso 3004, ele já saiu em algum outro?", "Não. Só saiu no próprio concurso 3004."),
+        ("esse jogo tem garantia de sair no 3005?", "Não. Nenhum jogo tem garantia de sair."),
+    ]:
+        message = _no_gemini(db_path, text)
+        assert expected in message, text
+        assert "Jogo do concurso 3004:\n11 12 13" in message, text
+    assert "Todos os 4 concursos, até o 3004" in _no_gemini(db_path, "Qual foi o intervalo de base consultado nessa verificação?")
+    assert "concurso 3005 não está no banco" in _no_gemini(db_path, "Esse jogo já saiu no concurso 3005?")
+    assert "Jogo do concurso 3001:" in _no_gemini(db_path, "Esse mesmo diagnóstico vale para o jogo do concurso 3001?")
+
+
+def test_pasted_old_result_is_not_its_own_repetition(db_path: Path) -> None:
+    pasted = PASTED.replace("3004", "3002").replace(" ".join(map(str, HIGH)), " ".join(f"{n:02d}" for n in LOW))
+    message = _no_gemini(db_path, pasted)
+    assert "3 vezes: concursos 3001, 3002 e 3003." in message and "Jogo do concurso 3002:" in message
+
+
+def test_prizes_of_a_game_tell_what_is_missing(db_path: Path) -> None:
+    question = f"quanto esse jogo ganhou com 15 acertos? {' '.join(f'{n:02d}' for n in LOW)}"
+    assert "Não tenho o valor" in _no_gemini(db_path, question)
+    with get_session(db_path) as session:
+        session.get(LotofacilOfficialHistory, 3002).metadata_json = json.dumps(
+            {"listaRateioPremio": [{"faixa": 1, "valorPremio": 1000.5, "numeroDeGanhadores": 2}]}
+        )
+        session.commit()
+    message = _no_gemini(db_path, question)
+    assert "• Concurso 3002, 15 acertos: R$ 1.000,50" in message and "Faltam 2 vezes sem valor" in message
+    assert "a partir de 11" in _no_gemini(db_path, "e qual o prêmio das vezes que o jogo do concurso 3004 fez 5 pontos?")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "quantas vezes esse jogo saiu nas segundas de 2026?",
+        "esse jogo tem quantos pares?",
+        "quantas dezenas esse jogo repetiu do concurso anterior?",
+        "quantas vezes essas dezenas saíram?",
+        "quantas vezes essas dezenas já saíram: 13 e 14",
+        "resultado do concurso 3001",
+        "qual foi o prêmio do concurso 3001?",
+        "faça um jogo com as que mais saem",
+        "analise o cartão 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15",
+        "Qual foi o maior intervalo sem sair a dezena 13?",
+    ],
+)
+def test_other_questions_still_go_to_gemini(text: str) -> None:
+    assert game_questions.read_game_question(text, following=True) is None
+
+
+# --- O que passa de uma pergunta para a outra --------------------------------------
+
+
+def test_only_a_continuation_carries_the_previous_question(db_path: Path) -> None:
+    seen: list[str] = []
+
+    def reader(_: str, *, previous: str = "") -> dict[str, Any]:
+        seen.append(previous)
+        return {"consulta": "ajuda"}
+
+    first = "Qual dupla mais saiu nas segundas de 2025?"
+    for text in (first, "Qual foi o maior intervalo sem sair a dezena 13?", "e a dezena 14?", "e a 15?", "em 2024"):
+        owner_queries.answer_owner(text, db_path=db_path, reader=reader)
+    assert seen[:3] == ["", "", "Qual foi o maior intervalo sem sair a dezena 13?"]
+    assert "intervalo" in seen[3] and "intervalo" in seen[4] and "2025" not in " ".join(seen)
+
+
+def test_free_answer_names_pairs_and_runs(db_path: Path) -> None:
+    plan = {"sql": "SELECT '07 10' AS dezena, 4 AS vezes", "titulo": "Duplas mais sortidas", "calculo": "x"}
+    message, _ = _free(db_path, plan)
+    assert "🧮 *Duplas mais sorteadas*" in message and "dupla: *07 10*" in message
+    run, _ = _free(db_path, {"sql": gemini_reader.GAP_EXAMPLE, "titulo": "Intervalo", "calculo": "x"})
+    assert "Nenhum concurso" in run  # A 13 saiu nos quatro concursos do teste.
+    fixed = gemini_reader.GAP_EXAMPLE.replace("= 13)", "= 1)")
+    run, _ = _free(db_path, {"sql": fixed, "titulo": "Intervalo", "calculo": "x"})
+    assert "concursos seguidos: *1*, do concurso: *3004*, ao concurso: *3004*" in run
