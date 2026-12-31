@@ -53,6 +53,7 @@ HELP_MESSAGE = (
     "• Resultado do último concurso\n"
     "• Quantos pares costumam sair?\n"
     "• O que falta para fechar o ciclo?\n"
+    "• Esse jogo já saiu antes?\n"
     "• Analise o cartão 01 02 03... (15 dezenas)\n"
     "• Quando é o próximo sorteio?"
 )
@@ -77,7 +78,21 @@ _NEGATED = re.compile(r"\b(?:n[ãa]o|sem|evit\w*|exceto|menos (?:as|os)|tir\w*|e
 _WINDOW = re.compile(
     r"\b[úu]ltim[ao]s (\d{1,4})\b(?! (?:dezenas|n[úu]meros|jogos))|\b(\d{1,4}) [úu]ltim[ao]s\b", re.IGNORECASE
 )
+# Um jogo escrito ou colado: 15 dezenas ou mais na mesma linha. Datas e prêmios ficam em outras linhas.
+_WRITTEN_CARD = re.compile(r"(?<![\d/.,])\d{1,2}(?:[ \t,;.\-]+\d{1,2}){14,}(?![\d/])")
+_CONTEST = re.compile(r"\bconcurso\W{0,3}(?:n[º°o.]*\s*)?(\d{1,5})\b", re.IGNORECASE)
+_LAST_CONTEST = re.compile(r"\b[úu]ltim[ao] (?:concurso|resultado|sorteio)\b", re.IGNORECASE)
+_ALREADY = re.compile(
+    r"\bj[áa]\s+(?:tinham?\s+|havia\s+|foi\s+|foram\s+)?(?:sa[íi]\w*|sortead\w*|repeti\w*|deu)\b", re.IGNORECASE
+)
+_WHOLE_CARD = re.compile(
+    r"\b(?:ess[ea]s?|est[ea]s?)\s+(?:mesm[oa]s?\s+)?(?:jogos?|cart(?:ão|ao|ões|oes)|resultado|combina\w+|dezenas|n[úu]meros)\b"
+    r"|\bmesm[oa]s\s+(?:15\s+)?(?:dezenas|n[úu]meros)\b|\bmesmo\s+(?:jogo|resultado)\b",
+    re.IGNORECASE,
+)
 _last_question: tuple[datetime, str] | None = None
+# Jogos da última resposta com dezenas inteiras; é a eles que "esse jogo" se refere.
+_last_cards: tuple[datetime, tuple[tuple[int, ...], ...]] | None = None
 
 
 def is_owner(phone: str) -> bool:
@@ -118,6 +133,34 @@ def with_written_words(request: dict[str, Any], text: str) -> dict[str, Any]:
             found["base"] = base
         elif found.get("consulta") == "frequencia" and order:
             found["ordem"] = order
+    return _with_written_card(found, text)
+
+
+def written_card(text: str) -> list[int]:
+    """As dezenas de um jogo escrito ou colado na mensagem; vazio quando não há um."""
+    for match in _WRITTEN_CARD.finditer(text):
+        numbers = [int(token) for token in re.findall(r"\d+", match[0])]
+        if len(set(numbers)) == len(numbers) and all(1 <= n <= TOTAL_NUMBERS for n in numbers):
+            return sorted(numbers)
+    return []
+
+
+def _with_written_card(request: dict[str, Any], text: str) -> dict[str, Any]:
+    """Lê aqui o jogo colado e reconhece "já saiu antes?", que não pode depender só do Gemini."""
+    found = dict(request)
+    card = written_card(text)
+    few_numbers = found.get("consulta") == "dezenas" and 0 < len(found.get("dezenas") or []) < DRAW_SIZE
+    if _ALREADY.search(text) and (card or (_WHOLE_CARD.search(text) and not few_numbers)):
+        found["consulta"] = "ja_saiu"
+    if found.get("consulta") not in {"ja_saiu", "analisar_cartao"}:
+        return found
+    if card:
+        found["dezenas"] = card
+    contest = _CONTEST.search(text)
+    if contest:
+        found["concurso"] = int(contest[1])
+    elif _LAST_CONTEST.search(text):
+        found["ultimo"] = True
     return found
 
 
@@ -153,8 +196,11 @@ def build_answer(request: dict[str, Any], *, db_path: Path) -> str:
         return _result(past, _integer(request, "concurso"), db_path)
     if query == "ciclo":
         return _cycle(past)
-    if query == "analisar_cartao":
-        return _card(past, request.get("dezenas") or [])
+    if query in {"analisar_cartao", "ja_saiu"}:
+        cards = _cards_asked(past, request)
+        if query == "ja_saiu":
+            return _already_drawn(past, cards, _integer(request, "concurso"))
+        return _card(past, cards[0])
     window = min(_integer(request, "concursos") or len(past.draws), len(past.draws))
     if query == "padrao":
         return _pattern(past, request.get("padrao"), window)
@@ -166,6 +212,57 @@ def build_answer(request: dict[str, Any], *, db_path: Path) -> str:
     if query == "atraso":
         return _delays(past, size)
     return _frequency(past, window, size, least=request.get("ordem") == "menos")
+
+
+def _remember_cards(cards: Sequence[Sequence[int]]) -> None:
+    global _last_cards
+    _last_cards = (datetime.now(UTC), tuple(tuple(sorted(card)) for card in cards))
+
+
+def _cards_asked(past: ContestHistory, request: dict[str, Any]) -> list[tuple[int, ...]]:
+    """O jogo escrito, o do concurso citado, o da última resposta ou, sem nada disso, o último resultado."""
+    numbers = _numbers(request, "dezenas")
+    if numbers:
+        return [parse_card(" ".join(map(str, numbers)))]
+    contest = _integer(request, "concurso")
+    if contest:
+        position = past.position(contest)
+        if position is None:
+            raise ValueError(f"O concurso {contest} não está no banco. O último é o {past.draws[-1].contest}.")
+        return [tuple(sorted(past.draws[position].numbers))]
+    if not request.get("ultimo") and _last_cards and datetime.now(UTC) - _last_cards[0] < FOLLOW_UP_TTL:
+        return list(_last_cards[1])
+    return [tuple(sorted(past.draws[-1].numbers))]
+
+
+def _already_drawn(past: ContestHistory, cards: Sequence[tuple[int, ...]], contest: int) -> str:
+    """Compara cada jogo com todos os concursos. O próprio concurso perguntado não conta como repetição."""
+    one = len(cards) == 1
+    lines = ["🔁 *Esse jogo já saiu?*" if one else "🔁 *Esses jogos já saíram?*", _period(past, len(past.draws))]
+    for index, card in enumerate(cards, start=1):
+        hits = {draw.contest: len(set(card) & set(draw.numbers)) for draw in past.draws}
+        same = [number for number, value in hits.items() if value == DRAW_SIZE]
+        # Sem o número do concurso, o jogo do último resultado é ele mesmo.
+        own = contest if contest in same else past.draws[-1].contest if past.draws[-1].contest in same else 0
+        before = [number for number in same if number != own]
+        lines += ["", *([] if one else [f"Jogo {index:02d}:"]), _join(card), ""]
+        if before:
+            listed = ", ".join(map(str, before[-5:]))
+            lines.append(f"Sim, saiu {_times(len(before))}: {'concurso' if len(before) == 1 else 'concursos'} {listed}.")
+            if own:
+                lines.append(f"Além do próprio concurso {own}.")
+            continue
+        lines.append(f"Não. Só saiu no próprio concurso {own}." if own else "Não, nunca saiu.")
+        others = {number: value for number, value in hits.items() if number != own}
+        if others:
+            best = max(others.values())
+            close = [number for number, value in others.items() if value == best]
+            lines.append(
+                f"O mais perto foram {best} dezenas iguais, {_times(len(close))}"
+                f"{', a última' if len(close) > 1 else ','} no concurso {close[-1]}."
+            )
+    _remember_cards(cards)
+    return "\n".join(lines)
 
 
 def _integer(request: dict[str, Any], key: str) -> int:
@@ -301,6 +398,7 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: 
         lines.append(f"Por aqui monto até {MAX_GAMES} jogos por vez.")
     if _integer(request, "tamanho") not in (0, DRAW_SIZE):
         lines.append(f"Por aqui os jogos saem só com {DRAW_SIZE} dezenas.")
+    _remember_cards(cards)
     lines.append(_save_games(cards, base, db_path))
     return "\n".join(lines)
 
@@ -310,6 +408,7 @@ def _result(past: ContestHistory, contest: int, db_path: Path) -> str:
     if position is None:
         return f"O concurso {contest} não está no banco. O último é o {past.draws[-1].contest}."
     draw = past.draws[position]
+    _remember_cards([draw.numbers])
     prizes = load_contest_prizes(db_path, contests=[draw.contest])[draw.contest]
     lines = [f"🍀 *Concurso {draw.contest}*", str(draw.date), "", _join(draw.numbers)]
     if prizes:
@@ -341,8 +440,8 @@ def _pattern(past: ContestHistory, key: Any, window: int) -> str:
     )
 
 
-def _card(past: ContestHistory, numbers: Sequence[Any]) -> str:
-    card = parse_card(" ".join(map(str, numbers)))
+def _card(past: ContestHistory, card: tuple[int, ...]) -> str:
+    _remember_cards([card])
     reading = past.read_card(card, learn_official_patterns(past.draws))
     outside = [check for check in reading.checks if not check.inside]
     lines = [f"🧾 *Seu cartão de {len(card)} dezenas*", _join(card), ""]

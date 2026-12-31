@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -27,6 +28,7 @@ LOW, HIGH = range(1, 16), range(11, 26)
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(owner_queries, "_last_question", None)
+    monkeypatch.setattr(owner_queries, "_last_cards", None)
     monkeypatch.setattr(gemini_reader.time, "sleep", lambda _: None)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
@@ -216,6 +218,80 @@ def test_written_base_wins_over_a_bad_reading(db_path: Path, lost: dict[str, Any
 )
 def test_written_words(text: str, query: str, expected: dict[str, Any]) -> None:
     assert owner_queries.with_written_words({"consulta": query}, text) == {"consulta": query, **expected}
+
+
+PASTED = """ Concurso 3004
+30/12/2026
+
+11 12 13 14 15 16 17 18 19 20 21 22 23 24 25
+
+15 acertos: R$ 777.989,96
+14 acertos: R$ 1.664,56
+11 acertos: R$ 7,00
+Quantas vezes esse jogo já foi sorteado?"""
+
+
+def _answer(db_path: Path, text: str, **read: Any) -> str:
+    return owner_queries.answer_owner(text, db_path=db_path, reader=lambda *_, **__: dict(read))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Quantas vezes esse jogos já saiu ?",
+        PASTED,
+        "No concurso 3004 as dezenas que foram sorteadas já saíram antes as mesmas dezenas?",
+    ],
+)
+@pytest.mark.parametrize("query", ["ajuda", "analisar_cartao", "resultado", "ja_saiu"])
+def test_was_this_game_drawn_before(db_path: Path, text: str, query: str) -> None:
+    """As três perguntas de Kleyson em 30/12/2026, mesmo com o Gemini lendo errado."""
+    assert "Concurso 3004" in _answer(db_path, "Qual foi o último resultado?", consulta="resultado")
+    message = _answer(db_path, text, consulta=query)
+    assert "11 12 13 14 15 16 17 18 19 20 21 22 23 24 25" in message
+    assert "Não. Só saiu no próprio concurso 3004." in message
+    assert "5 dezenas iguais, 3 vezes, a última no concurso 3003" in message
+
+
+def test_repeated_game_lists_the_other_contests(db_path: Path) -> None:
+    message = _answer(db_path, "as dezenas do concurso 3003 já saíram antes?", consulta="ja_saiu")
+    assert "Sim, saiu 2 vezes: concursos 3001, 3002." in message
+    assert "Além do próprio concurso 3003." in message
+    typed = _answer(db_path, "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 já saiu?", consulta="ajuda")
+    assert "Sim, saiu 3 vezes: concursos 3001, 3002, 3003." in typed
+
+
+def test_this_game_means_the_games_just_sent(db_path: Path) -> None:
+    _answer(db_path, "2 jogos com os que mais saem", consulta="gerar_jogos", quantidade=2)
+    message = _answer(db_path, "esses jogos já saíram?", consulta="ajuda")
+    assert "Jogo 01:" in message and "Jogo 02:" in message
+    assert "Sim, saiu 3 vezes" in message and "Não, nunca saiu." in message
+    last = _answer(db_path, "as dezenas do último resultado já saíram antes?", consulta="ja_saiu")
+    assert "próprio concurso 3004" in last
+
+
+def test_old_answers_are_not_this_game(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    old = datetime.now(UTC) - 2 * owner_queries.FOLLOW_UP_TTL
+    monkeypatch.setattr(owner_queries, "_last_cards", (old, (tuple(LOW),)))
+    assert "próprio concurso 3004" in _answer(db_path, "esse jogo já saiu?", consulta="ja_saiu")
+
+
+def test_unknown_contest_and_few_numbers(db_path: Path) -> None:
+    assert "não está no banco" in _answer(db_path, "as dezenas do concurso 9999 já saíram?", consulta="ja_saiu")
+    few = _answer(db_path, "quantas vezes essas dezenas já saíram: 13 e 14", consulta="dezenas", dezenas=[13, 14])
+    assert "Dezenas pedidas" in few
+
+
+@pytest.mark.parametrize(
+    "text", ["", "13 14 15", "30/12/2026 às 21:00", "01 01 02 03 04 05 06 07 08 09 10 11 12 13 14", "1 a 99 2026"]
+)
+def test_text_without_a_whole_game(text: str) -> None:
+    assert owner_queries.written_card(text) == []
+
+
+def test_written_card_formats() -> None:
+    for separator in (" ", ", ", "-", " - ", "; "):
+        assert owner_queries.written_card(f"analise {separator.join(f'{n:02d}' for n in LOW)}.") == list(LOW)
 
 
 def test_plain_game_request_uses_the_lotoia_generator(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
