@@ -19,7 +19,7 @@ from lotoia.clients.repository import ClientRepository
 from lotoia.clients.subscription import STATE_NAME
 from lotoia.clients.whatsapp_service import process_whatsapp_webhook
 from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
-from lotoia.database.database import LotofacilOfficialHistory, create_database, get_session
+from lotoia.database.database import LotofacilOfficialHistory, OwnerQuestion, create_database, get_session
 from lotoia.models.draw import Draw
 from lotoia.operations.contest_games import new_games
 from lotoia.operations.lot_cards import load_latest_checks, load_lot_cards
@@ -104,6 +104,34 @@ def test_other_numbers_never_reach_google(db_path: Path, monkeypatch: pytest.Mon
     ClientRepository(db_path).activate_client(phone=STRANGER, plan="completo", valor_pago=9.9, name="A")
     assert _send(db_path, STRANGER, "quais dezenas menos saíram?")["status"] == "menu"
     assert _send(db_path, "5511977776666", "quais dezenas menos saíram?")["status"] == "prompt"
+
+
+def _logged(db_path: Path) -> list[tuple[str, str]]:
+    with get_session(db_path) as session:
+        return [(row.question, row.answer) for row in session.query(OwnerQuestion).order_by(OwnerQuestion.id)]
+
+
+def test_owner_question_and_answer_are_saved(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.answer_owner", lambda *_, **__: "linha 1\nlinha 2")
+    _send(db_path, OWNER, "quantas vezes saiu a 13? cpf 123.456.789-09")
+    assert _logged(db_path) == [("quantas vezes saiu a 13? cpf #", "linha 1\nlinha 2")]
+
+
+def test_clients_and_owner_commands_are_not_saved(db_path: Path) -> None:
+    ClientRepository(db_path).activate_client(phone=STRANGER, plan="completo", valor_pago=9.9, name="A")
+    for phone in (STRANGER, "5511977776666"):
+        _send(db_path, phone, "quais dezenas menos saíram?")
+    _send(db_path, OWNER, "olá")
+    assert _logged(db_path) == []
+
+
+def test_answer_arrives_even_when_it_cannot_be_saved(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: Any, **__: Any) -> None:
+        raise RuntimeError("banco fora")
+
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.answer_owner", lambda *_, **__: "certo")
+    monkeypatch.setattr("lotoia.clients.owner_question_log.get_session", broken)
+    assert _send(db_path, OWNER, "quantas vezes saiu a 13?")["message"] == "certo"
 
 
 @pytest.mark.parametrize(

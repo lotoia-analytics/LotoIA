@@ -73,6 +73,7 @@ PRESERVED_TABLES: Final = frozenset(
         "lotoia_client_daily_usage",
         "messenger_conversation_state",
         "whatsapp_conversation_state",
+        "owner_questions",
         "feature_flags",
         "feature_usage_events",
         "reset_events",

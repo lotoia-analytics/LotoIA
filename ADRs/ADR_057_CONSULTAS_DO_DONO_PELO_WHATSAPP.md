@@ -29,6 +29,8 @@ calcula. Também quer jogos montados com as dezenas que mais saem.
    de 2 a 15 dezenas, com período opcional. Outras condições seguem para a consulta livre.
 11. Também são lidas sem o Gemini: acertos do jogo de um concurso em outro, concursos com um valor certo de um padrão
    ("11 pares"), jogos que se repetiram e jogos que ainda não saíram.
+12. As perguntas do dono e as respostas ficam gravadas em `owner_questions`, com o horário, para medir os acertos.
+   Comandos, cadastro na assinatura e mensagens de clientes não entram; CPF e telefone digitados viram "#".
 
 ## Consequências
 
