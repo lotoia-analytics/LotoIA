@@ -20,6 +20,9 @@ calcula. Também quer jogos montados com as dezenas que mais saem.
 5. Sem chave, sem limite ou com o Gemini fora do ar, o dono recebe um aviso e o resto do bot segue.
 6. Os jogos pedidos pelo dono são gravados como lote, com o concurso aberto, e entram na conferência
    automática do painel (Kleyson, 2026-12-31: "os jogos tem que ficar salvos para conferência").
+7. Perguntas sobre um jogo inteiro ("esse jogo já fez 14?") são lidas sem o Gemini (`game_questions.py`). Só o
+   concurso de onde o jogo veio muda o jogo da conversa; um concurso a conferir ou um limite não muda.
+8. A pergunta anterior só vai ao Gemini quando a nova é continuação dela, para o período não ser herdado.
 
 ## Consequências
 
