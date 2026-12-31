@@ -1,0 +1,287 @@
+"""Consultas do dono pelo WhatsApp: só para ele, com o Gemini lendo e o banco respondendo."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pytest
+
+from lotoia.clients import gemini_reader, owner_queries
+from lotoia.clients.gemini_reader import GeminiError, read_question, safe_text
+from lotoia.clients.repository import ClientRepository
+from lotoia.clients.subscription import STATE_NAME
+from lotoia.clients.whatsapp_service import process_whatsapp_webhook
+from lotoia.clients.whatsapp_state_repository import WhatsAppStateRepository
+from lotoia.database.database import LotofacilOfficialHistory, create_database, get_session
+from lotoia.statistics.frequency_cards import frequency_cards
+
+OWNER, OWNER_SHORT, STRANGER = "5566992358330", "556692358330", "5511988887777"
+LOW, HIGH = range(1, 16), range(11, 26)
+
+
+@pytest.fixture(autouse=True)
+def _clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(owner_queries, "_last_question", None)
+    monkeypatch.setattr(gemini_reader.time, "sleep", lambda _: None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+
+@pytest.fixture
+def db_path(tmp_path: Path) -> Path:
+    """Quatro concursos: 1 a 15 nos três primeiros, 11 a 25 no último."""
+    path = tmp_path / "lotoia.db"
+    create_database(path)
+    with get_session(path) as session:
+        for contest, numbers in enumerate([LOW, LOW, LOW, HIGH], start=3001):
+            session.add(
+                LotofacilOfficialHistory(
+                    contest_number=contest,
+                    draw_date=f"{contest - 3000:02d}/12/2026",
+                    numbers=" ".join(f"{n:02d}" for n in numbers),
+                    numbers_signature=str(contest),
+                )
+            )
+        session.commit()
+    return path
+
+
+def _send(db_path: Path, phone: str, text: str) -> dict[str, Any]:
+    return process_whatsapp_webhook(
+        {
+            "data": {
+                "key": {"remoteJid": f"{phone}@s.whatsapp.net", "fromMe": False, "id": uuid4().hex},
+                "message": {"conversation": text},
+            }
+        },
+        db_path=db_path,
+    )
+
+
+def _ask(db_path: Path, **request: Any) -> str:
+    return owner_queries.build_answer(request, db_path=db_path)
+
+
+class _Google:
+    def __init__(self, *answers: tuple[int, Any]) -> None:
+        self.answers, self.calls = list(answers), []
+
+    def post(self, url: str, **kwargs: Any) -> Any:
+        self.calls.append((url, kwargs))
+        status, found = self.answers.pop(0)
+        payload = {"candidates": [{"content": {"parts": [{"text": json.dumps(found)}]}}]}
+        return type("R", (), {"status_code": status, "text": "", "json": lambda _: payload})()
+
+
+# --- Quem pode perguntar ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("phone", [OWNER, OWNER_SHORT])
+def test_owner_question_is_answered_even_with_a_trial(
+    db_path: Path, phone: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ClientRepository(db_path).activate_client(phone=OWNER, plan="completo", valor_pago=9.9, name="K")
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.answer_owner", lambda text, **_: f"li: {text}")
+    question = "me traga nos últimos 1000 concursos as dezenas que menos saiu"
+    assert _send(db_path, phone, question)["message"] == f"li: {question}"
+
+
+def test_other_numbers_never_reach_google(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.answer_owner", lambda *_, **__: pytest.fail("vazou"))
+    ClientRepository(db_path).activate_client(phone=STRANGER, plan="completo", valor_pago=9.9, name="A")
+    assert _send(db_path, STRANGER, "quais dezenas menos saíram?")["status"] == "menu"
+    assert _send(db_path, "5511977776666", "quais dezenas menos saíram?")["status"] == "prompt"
+
+
+@pytest.mark.parametrize(
+    "text", ["TESTE", "*teste*", "ASSINAR", "olá", "RESULTADO", "resultado 3001", "3001", "10", "5 jogos", "2x15d", "paguei"]
+)
+def test_owner_commands_keep_the_usual_path(text: str) -> None:
+    assert owner_queries.is_bot_command(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "faça um jogo de 15 dezenas baseado nos números que mais saem",
+        "3 jogos com as mais atrasadas",
+        "resultado do último concurso",
+        "e nos últimos 50?",
+    ],
+)
+def test_owner_questions_are_not_commands(text: str) -> None:
+    assert not owner_queries.is_bot_command(text)
+
+
+def test_question_closes_a_pending_result_request(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ClientRepository(db_path).activate_client(phone=OWNER, plan="completo", valor_pago=9.9, name="K")
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.answer_owner", lambda *_, **__: "ok")
+    states = WhatsAppStateRepository(db_path)
+    states.set_awaiting_concurso(OWNER)
+    assert _send(db_path, OWNER, "quais as mais atrasadas?")["message"] == "ok"
+    assert not states.is_awaiting_concurso(OWNER)
+
+
+def test_signup_in_progress_does_not_go_to_google(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lotoia.clients.whatsapp_service.answer_owner", lambda *_, **__: pytest.fail("vazou"))
+    WhatsAppStateRepository(db_path).set_state(OWNER, STATE_NAME)
+    _send(db_path, OWNER, "Maria da Silva")
+
+
+# --- Respostas -------------------------------------------------------------------
+
+
+def test_least_drawn_numbers_in_the_window(db_path: Path) -> None:
+    message = _ask(db_path, consulta="frequencia", ordem="menos", concursos=3, quantidade=2)
+    assert "2 dezenas que menos saíram" in message
+    assert "Últimos 3 concursos (3002 a 3004)" in message
+    assert "*16*: 1 vez (33,3%)" in message and "*17*" in message and "*18*" not in message
+
+
+def test_window_larger_than_the_history_says_what_was_read(db_path: Path) -> None:
+    message = _ask(db_path, consulta="frequencia", ordem="mais", concursos=300)
+    assert "Todos os 4 concursos" in message
+    assert message.splitlines()[3] == "*11*: 4 vezes (100,0%)"
+
+
+def test_game_uses_the_most_drawn_numbers(db_path: Path) -> None:
+    message = _ask(db_path, consulta="gerar_jogos", base="mais_saem", tamanho=15)
+    assert "Jogo 01:\n01 02 03 04 05 06 07 08 09 10 11 12 13 14 15" in message
+    assert "só com 15" not in message
+
+
+def test_game_honours_fixed_and_excluded_numbers_and_limits(db_path: Path) -> None:
+    message = _ask(
+        db_path, consulta="gerar_jogos", base="mais_saem", dezenas=[25], excluir=[1], quantidade=50, tamanho=16
+    )
+    games = [line for line in message.splitlines() if len(line.split()) == 15 and line[:2].isdigit()]
+    assert len(games) == len(set(games)) == 10
+    assert all("25" in game.split() and "01" not in game.split() for game in games)
+    assert "até 10 jogos" in message and "só com 15 dezenas" in message
+
+
+def test_plain_game_request_uses_the_lotoia_generator(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda **_: [{"numbers": list(HIGH)}])
+    assert "11 12 13" in _ask(db_path, consulta="gerar_jogos")
+
+
+def test_other_queries(db_path: Path) -> None:
+    assert "*01*: 1 concurso sem sair" in _ask(db_path, consulta="atraso", quantidade=3)
+    assert "*13*: 4 vezes (100,0%), saiu no último" in _ask(db_path, consulta="dezenas", dezenas=[13])
+    assert "Concurso 3004" in _ask(db_path, consulta="resultado")
+    assert "não está no banco" in _ask(db_path, consulta="resultado", concurso=9999)
+    assert "fechou no concurso 3004" in _ask(db_path, consulta="ciclo")
+    assert "Os valores mais comuns" in _ask(db_path, consulta="padrao", padrao="fibonacci")
+    assert "Concurso 3005" in _ask(db_path, consulta="proximo_concurso")
+
+
+def test_card_is_read_against_every_contest(db_path: Path) -> None:
+    with get_session(db_path) as session:
+        for contest in range(2801, 3001):
+            numbers = sorted((contest * 7 + step * 3) % 25 + 1 for step in range(15))
+            session.add(
+                LotofacilOfficialHistory(
+                    contest_number=contest,
+                    numbers=" ".join(f"{n:02d}" for n in numbers),
+                    numbers_signature=str(contest),
+                )
+            )
+        session.commit()
+    message = _ask(db_path, consulta="analisar_cartao", dezenas=list(LOW))
+    assert "Se tivesse jogado nos 204 concursos" in message and "15 acertos: 3 vezes" in message
+
+
+@pytest.mark.parametrize(
+    "request_", [{}, {"consulta": "apagar_banco"}, {"consulta": "ajuda"}, {"consulta": "padrao", "padrao": "x"}]
+)
+def test_unknown_request_gets_help(db_path: Path, request_: dict[str, Any]) -> None:
+    assert _ask(db_path, **request_) == owner_queries.HELP_MESSAGE
+
+
+def test_invalid_numbers_are_explained(db_path: Path) -> None:
+    reader = lambda *_, **__: {"consulta": "dezenas", "dezenas": [30]}  # noqa: E731
+    assert "01 a 25" in owner_queries.answer_owner("e a 30?", db_path=db_path, reader=reader)
+
+
+def test_follow_up_carries_the_previous_question(db_path: Path) -> None:
+    seen = []
+
+    def reader(text: str, *, previous: str) -> dict[str, Any]:
+        seen.append(previous)
+        return {"consulta": "ajuda"}
+
+    for text in ("primeira", "segunda"):
+        owner_queries.answer_owner(text, db_path=db_path, reader=reader)
+    assert seen == ["", "primeira"]
+
+
+def test_unexpected_failure_does_not_break_the_bot(db_path: Path) -> None:
+    def reader(*_: Any, **__: Any) -> dict[str, Any]:
+        raise RuntimeError("banco fora")
+
+    assert owner_queries.answer_owner("oi?", db_path=db_path, reader=reader) == owner_queries.FAILED_MESSAGE
+
+
+def test_cards_are_distinct_and_refuse_impossible_requests() -> None:
+    scores = {n: 26 - n for n in range(1, 26)}
+    cards = frequency_cards(scores, 10)
+    assert cards[0] == tuple(range(1, 16)) and len(set(cards)) == 10
+    with pytest.raises(ValueError):
+        frequency_cards(scores, 1, fixed=[1], excluded=[1])
+    with pytest.raises(ValueError):
+        frequency_cards(scores, 1, excluded=range(1, 12))
+
+
+# --- Gemini ----------------------------------------------------------------------
+
+
+def test_without_key_the_owner_is_told_and_google_is_not_called(db_path: Path) -> None:
+    google = _Google()
+    with pytest.raises(GeminiError, match="GEMINI_API_KEY"):
+        read_question("oi?", session=google)
+    assert google.calls == []
+    assert "GEMINI_API_KEY" in _send(db_path, OWNER, "quais as mais atrasadas?")["message"]
+
+
+def test_only_the_masked_text_goes_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "segredo")
+    google = _Google((200, {"consulta": "ciclo"}))
+    text = "ciclo do cliente 123.456.789-09, cel (66) 99235-8330"
+    assert read_question(text, session=google) == {"consulta": "ciclo"}
+    url, sent = google.calls[0]
+    body = json.dumps(sent["json"], ensure_ascii=False)
+    assert "123.456" not in body and "8330" not in body
+    assert "segredo" not in body and "segredo" not in url
+
+
+def test_mask_keeps_cards_and_contests() -> None:
+    text = "analise 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 no 3867"
+    assert safe_text(text) == text
+    assert safe_text("01-02-03-04-05-06-07-08-09-10-11-12-13-14-15").count("#") == 0
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        ([(429, {})], gemini_reader.LIMIT_MESSAGE),
+        ([(403, {})], gemini_reader.KEY_REFUSED_MESSAGE),
+        ([(503, {}), (503, {})], gemini_reader.UNAVAILABLE_MESSAGE),
+    ],
+)
+def test_google_failures_have_clear_messages(
+    answers: list[tuple[int, Any]], expected: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    with pytest.raises(GeminiError) as error:
+        read_question("oi?", session=_Google(*answers))
+    assert str(error.value) == expected
+
+
+def test_busy_google_is_tried_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    google = _Google((503, {}), (200, {"consulta": "atraso"}))
+    assert read_question("atrasadas?", session=google) == {"consulta": "atraso"}
