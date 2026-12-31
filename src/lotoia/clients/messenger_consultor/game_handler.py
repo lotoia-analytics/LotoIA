@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -10,6 +9,7 @@ from sqlalchemy import func
 from lotoia.clients.client_guard import ValidationResult, validate_messenger_request
 from lotoia.clients.constants import DAILY_LIMIT, OFFICIAL_LANDING_URL
 from lotoia.clients.game_request_parser import parse_game_request
+from lotoia.clients.local_day import local_day_start
 from lotoia.clients.interactive_menu import plan_generation_targets
 from lotoia.clients.messenger_consultor.menus import GERAR_CURIOSO_MESSAGE
 from lotoia.clients.repository import ClientRepository
@@ -26,13 +26,12 @@ class MessengerGameHandler:
 
     def get_global_daily_usage(self, client_id: int) -> int:
         """Limite diário GLOBAL — soma WhatsApp + Messenger."""
-        target_date = datetime.now(UTC).date()
         with get_session(self.db_path) as session:
             total = (
                 session.query(func.coalesce(func.sum(LotoiaClientGeneration.quantidade), 0))
                 .filter(
                     LotoiaClientGeneration.client_id == int(client_id),
-                    func.date(LotoiaClientGeneration.created_at) == target_date,
+                    LotoiaClientGeneration.created_at >= local_day_start(),
                 )
                 .scalar()
             )

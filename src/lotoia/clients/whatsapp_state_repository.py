@@ -33,20 +33,23 @@ class WhatsAppStateRepository:
             return {
                 "phone": row.phone,
                 "state": row.state,
+                "form_name": row.form_name,
                 "last_interaction": row.last_interaction,
                 "updated_at": row.updated_at,
             }
 
-    def set_state(self, phone: str, state: str) -> dict[str, Any]:
+    def set_state(self, phone: str, state: str, *, form_name: str = "") -> dict[str, Any]:
+        """Troca o estado; o nome do formulário é apagado, salvo quando vem de novo em form_name."""
         normalized = self._normalize_phone(phone)
         now = datetime.now(UTC)
         with get_session(self.db_path) as session:
             row = session.get(WhatsAppConversationState, normalized)
             if row is None:
-                row = WhatsAppConversationState(phone=normalized, state=state)
+                row = WhatsAppConversationState(phone=normalized, state=state, form_name=form_name)
                 session.add(row)
             else:
                 row.state = str(state)
+                row.form_name = form_name
                 row.last_interaction = now
                 row.updated_at = now
             session.commit()

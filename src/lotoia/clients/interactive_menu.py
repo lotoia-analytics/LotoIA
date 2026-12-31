@@ -4,10 +4,7 @@ import re
 from typing import Any
 
 from lotoia.clients.constants import (
-    DEFAULT_PLAN_ID,
-    LEGACY_PLANS,
     OFFICIAL_LANDING_URL,
-    PLANS,
     SUBSCRIBE_LINE,
     VALID_QUANTITIES,
 )
@@ -84,14 +81,6 @@ def is_greeting(text: str) -> bool:
 def register_quick_options(phone: str, button_options: list[tuple[str, str]]) -> str:
     _PENDING_QUICK_OPTIONS[str(phone)] = list(button_options[:3])
     return build_welcome_text_from_options(button_options=button_options)
-
-
-def plan_formats_label(plan_key: str) -> str:
-    key = str(plan_key or DEFAULT_PLAN_ID).strip().lower()
-    if key in PLANS:
-        return str(PLANS[key].get("formats") or "")
-    legacy = LEGACY_PLANS.get(key, {})
-    return str(legacy.get("formats") or f"até {legacy.get('formato_max', 15)}D")
 
 
 def allowed_formats_for_client(client_status: dict[str, Any] | None) -> list[int]:
