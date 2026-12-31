@@ -14,7 +14,7 @@ def test_generate_whatsapp_games_uses_sovereign_batch_label(tmp_path) -> None:
         captured.update(kwargs)
         return [
             {"numbers": list(range(1, 16)), "final_score": {"final_score": 1.0}},
-            {"numbers": list(range(1, 16)), "final_score": {"final_score": 1.0}},
+            {"numbers": list(range(2, 17)), "final_score": {"final_score": 1.0}},
         ]
 
     with patch(

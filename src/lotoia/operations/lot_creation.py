@@ -37,6 +37,7 @@ from lotoia.governance.output_commander import (
     load_all_output_signatures,
     output_commander_validate_games,
 )
+from lotoia.operations.contest_games import saved_cards
 from lotoia.operations.lot_operational_status import build_lot_status_context
 from lotoia.operations.operational_structural_memory import (
     compute_operational_structural_memory_snapshot,
@@ -252,7 +253,8 @@ def create_lot(
     )
     # Até 15 dezenas o cartão é o núcleo; acima disso vale o cartão inteiro.
     games = [{**game, "numbers": game["final_card_numbers"]} for game in payload["games"]]
-    known = load_all_output_signatures(db_path)
+    # Os lotes pedidos pelo WhatsApp não têm assinatura registrada; vêm dos jogos gravados.
+    known = load_all_output_signatures(db_path) | {game_signature(card) for card in saved_cards(target, db_path)}
     fresh = [game for game in games if game_signature(game["numbers"]) not in known]
     if not fresh:
         raise LotCreationError("Todos os cartões já tinham sido gerados antes. Tente de novo.")

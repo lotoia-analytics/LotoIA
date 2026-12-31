@@ -45,6 +45,17 @@ def test_same_cards_are_not_saved_twice(db_path: Path) -> None:
     assert len(load_lot_cards(db_path)) == 1
 
 
+def test_lot_skips_games_the_owner_got_on_whatsapp(db_path: Path) -> None:
+    wanted = create_lot(quantity=3, card_size=15, seed=9, db_path=db_path)
+    with get_session(db_path) as session:  # O mesmo jogo, como se só o WhatsApp o tivesse gravado.
+        session.query(InstitutionalOutputSignature).delete()
+        session.query(GeneratedGame).filter(GeneratedGame.game_index > 1).delete()
+        session.query(GeneratedGame).update({"origin": "owner_whatsapp"})
+        session.commit()
+    lot = create_lot(quantity=3, card_size=15, seed=9, db_path=db_path)
+    assert lot.cards == wanted.cards[1:] and lot.repeated_removed == 1
+
+
 @pytest.mark.parametrize("order", [{"quantity": 0, "card_size": 15}, {"quantity": 101, "card_size": 15}, {"quantity": 5, "card_size": 24}])
 def test_order_outside_the_limits_is_refused(db_path: Path, order: dict[str, int]) -> None:
     with pytest.raises(LotCreationError):

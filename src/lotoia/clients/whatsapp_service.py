@@ -4,7 +4,9 @@ import logging
 import random
 import re
 import time
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -57,6 +59,7 @@ from lotoia.clients.repository import ClientRepository
 from lotoia.database.database import DEFAULT_DATABASE_PATH
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL as LEI15_SOVEREIGN_BATCH_LABEL
 from lotoia.generator.engine import generate_ranked_games
+from lotoia.operations.contest_games import Card, card_of, client_cards, new_games
 from lotoia.operations.pools import is_pool_member
 from lotoia.public.persistence import GenerationEventRepository, LeadRepository
 from lotoia.public.services import normalize_whatsapp
@@ -241,27 +244,29 @@ def generate_whatsapp_games(
     targets: list[tuple[int, int]],
     phone: str,
     client_name: str = "Cliente",
+    known: Collection[Card] = (),
     db_path: Path = DEFAULT_DATABASE_PATH,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Gera e grava os jogos, sem nenhum dos que estão em `known`."""
     quantidade = sum(qty for _, qty in targets)
     seed = random.randint(1, 999999)
     started_at = time.time()
-    base_games = generate_ranked_games(
-        total_games=int(quantidade),
-        seed=seed,
-        ml_enabled=False,
-        batch_label=LEI15_SOVEREIGN_BATCH_LABEL,
-    )
+    round_seeds = iter(range(seed, seed + 1_000_000))
+
+    def generate(formato: int, missing: int) -> list[dict[str, Any]]:
+        base_games = generate_ranked_games(
+            total_games=missing,
+            seed=next(round_seeds),
+            ml_enabled=False,
+            batch_label=LEI15_SOVEREIGN_BATCH_LABEL,
+        )
+        expanded = expand_generation_games_for_format(base_games, formato)
+        return [{**game, "formato_cartao": formato} for game in expanded]
+
     games: list[dict[str, Any]] = []
-    offset = 0
     for formato, qty in targets:
-        chunk = list(base_games[offset : offset + int(qty)])
-        offset += int(qty)
-        expanded = expand_generation_games_for_format(chunk, int(formato))
-        for game in expanded:
-            tagged = dict(game)
-            tagged["formato_cartao"] = int(formato)
-            games.append(tagged)
+        taken = {*known, *map(card_of, games)}
+        games += new_games(partial(generate, int(formato)), int(qty), taken)
     execution_time_ms = (time.time() - started_at) * 1000
     ranking_score = float(
         sum(float(game.get("final_score", {}).get("final_score", 0) or 0) for game in games) / max(len(games), 1)
@@ -648,15 +653,16 @@ def _execute_valid_generation(
 ) -> dict[str, Any]:
     client = dict(validation.client or {})
     quantidade = int(validation.quantidade or 0)
+    concurso_alvo = resolve_open_contest(db_path)
     games, generation_event = generate_whatsapp_games(
         targets=targets,
         phone=phone,
         client_name=str(client.get("name") or "Cliente"),
+        known=client_cards(int(client["id"]), concurso_alvo, db_path),
         db_path=db_path,
     )
     log_formato = max(formato for formato, _ in targets)
     repository = ClientRepository(db_path)
-    concurso_alvo = resolve_open_contest(db_path)
     client_generation = repository.log_client_generation(
         client_id=int(client["id"]),
         phone=phone,
