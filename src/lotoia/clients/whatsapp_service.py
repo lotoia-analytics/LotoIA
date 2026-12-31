@@ -696,10 +696,13 @@ def activate_client(
     plan: str,
     valor_pago: float,
     name: str = "",
+    payment_id: str = "",
     db_path: Path = DEFAULT_DATABASE_PATH,
 ) -> dict[str, Any]:
     repository = ClientRepository(db_path)
-    client = repository.activate_client(phone=phone, plan=plan, valor_pago=valor_pago, name=name)
+    client = repository.activate_client(
+        phone=phone, plan=plan, valor_pago=valor_pago, name=name, payment_id=payment_id
+    )
     return {
         "status": "ok",
         "client": {

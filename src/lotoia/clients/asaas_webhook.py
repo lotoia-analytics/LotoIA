@@ -7,23 +7,22 @@ from pathlib import Path
 from typing import Any
 
 import requests
-from sqlalchemy.exc import IntegrityError
 
-from lotoia.clients.constants import PLANS
+from lotoia.clients.constants import OWNER_WHATSAPP
 from lotoia.clients.plan_entitlements import resolve_plan_for_activation
 from lotoia.clients.evolution_client import EvolutionApiClient
 from lotoia.clients.phone_utils import canonical_brazil_phone
+from lotoia.clients.repository import DuplicatePaymentError
 from lotoia.clients.whatsapp_service import activate_client
-from lotoia.database.database import (
-    DEFAULT_DATABASE_PATH,
-    LotoiaClientPayment,
-    create_database,
-    get_session,
-)
+from lotoia.database.database import DEFAULT_DATABASE_PATH
+from lotoia.statistics.prize_value import format_brl
 
 logger = logging.getLogger(__name__)
 
 ACTIVATION_EVENTS = frozenset({"PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"})
+REFERENCE_PREFIX = "lotoia:"
+# Pagamentos com problema que o dono já sabe; vale até o serviço reiniciar.
+_reported: set[str] = set()
 EXTERNAL_REF_PATTERN = re.compile(r"^lotoia:([a-z]+):(55\d+)$", re.IGNORECASE)
 
 
@@ -61,24 +60,6 @@ def build_activation_message(*, plan: str, name: str = "") -> str:
     )
 
 
-def _claim_payment(payment_id: str, *, db_path: Path) -> bool:
-    """Reserva o pagamento antes de liberar; o Asaas pode mandar o mesmo aviso mais de uma vez."""
-    with get_session(db_path) as session:
-        session.add(LotoiaClientPayment(payment_id=payment_id))
-        try:
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            return False
-    return True
-
-
-def _release_payment(payment_id: str, *, db_path: Path) -> None:
-    with get_session(db_path) as session:
-        session.query(LotoiaClientPayment).filter(LotoiaClientPayment.payment_id == payment_id).delete()
-        session.commit()
-
-
 def _resolve_customer_name(payment: dict[str, Any]) -> str:
     customer_id = str(payment.get("customer") or "").strip()
     if not customer_id:
@@ -106,25 +87,32 @@ def _resolve_customer_name(payment: dict[str, Any]) -> str:
 
 
 def activate_payment(payment: dict[str, Any], *, db_path: Path = DEFAULT_DATABASE_PATH) -> dict[str, Any]:
-    """Libera o plano de um pagamento confirmado, uma vez só, sem enviar mensagem."""
+    """Libera o plano de um pagamento confirmado, uma vez só, sem enviar mensagem ao cliente.
+
+    Nunca levanta erro: `retry` diz se tentar de novo pode resolver.
+    """
     payment_id = str(payment.get("id") or "").strip()
     external_reference = str(payment.get("externalReference") or "").strip()
-    parsed = parse_external_reference(external_reference)
-    if not parsed:
+    if not external_reference.lower().startswith(REFERENCE_PREFIX):
         return {
             "status": "ignored",
             "reason": "external_reference_not_lotoia",
             "external_reference": external_reference,
         }
 
-    plan, phone = parsed
-    resolved_plan = resolve_plan_for_activation(plan)
-    if resolved_plan not in PLANS:
-        return {"status": "error", "error_code": "INVALID_PLAN", "plan": plan, "phone": phone}
+    found = {"payment_id": payment_id, "value": payment.get("value")}
+    parsed = parse_external_reference(external_reference)
+    if not parsed:
+        logger.error("PAYMENT_BAD_REFERENCE payment=%s", payment_id)
+        return {**found, "status": "error", "error_code": "INVALID_REFERENCE", "phone": "", "retry": False}
 
-    create_database(db_path)
-    if payment_id and not _claim_payment(payment_id, db_path=db_path):
-        return {"status": "ignored", "reason": "duplicate_payment", "payment_id": payment_id}
+    plan, phone = parsed
+    found["phone"] = phone
+    try:
+        resolved_plan = resolve_plan_for_activation(plan)
+    except ValueError:
+        logger.error("PAYMENT_BAD_PLAN payment=%s plan=%s", payment_id, plan)
+        return {**found, "status": "error", "error_code": "INVALID_PLAN", "plan": plan, "retry": False}
 
     customer_name = _resolve_customer_name(payment)
     try:
@@ -133,28 +121,75 @@ def activate_payment(payment: dict[str, Any], *, db_path: Path = DEFAULT_DATABAS
             plan=resolved_plan,
             valor_pago=float(payment.get("value") or 0),
             name=customer_name,
+            payment_id=payment_id,
             db_path=db_path,
         )
-    except Exception as exc:
-        if payment_id:
-            _release_payment(payment_id, db_path=db_path)
-        if not isinstance(exc, ValueError):
-            raise
-        return {
-            "status": "error",
-            "error_code": "ACTIVATION_FAILED",
-            "phone": phone,
-            "plan": plan,
-            "message": str(exc),
-        }
+    except DuplicatePaymentError:
+        return {**found, "status": "ignored", "reason": "duplicate_payment"}
+    except Exception:  # noqa: BLE001 - quem pagou não pode ficar sem acesso em silêncio
+        logger.exception("PAYMENT_ACTIVATION_FAILED payment=%s", payment_id)
+        return {**found, "status": "error", "error_code": "ACTIVATION_FAILED", "plan": plan, "retry": True}
     return {
+        **found,
         "status": "ok",
-        "payment_id": payment_id,
-        "phone": phone,
         "plan": resolved_plan,
         "activation": activation,
         "welcome_message": build_activation_message(plan=resolved_plan, name=customer_name),
     }
+
+
+def _describe(result: dict[str, Any]) -> str:
+    return (
+        f"Cliente: {result.get('phone') or 'número não identificado'}\n"
+        f"Valor: {format_brl(float(result.get('value') or 0))}\n"
+        f"Pagamento no Asaas: {result.get('payment_id')}"
+    )
+
+
+def report_to_owner(result: dict[str, Any], *, evolution_client: EvolutionApiClient | None = None) -> None:
+    """Avisa o dono, uma vez por pagamento, quando alguém pagou e ficou sem acesso ou sem aviso."""
+    payment_id = str(result.get("payment_id") or "")
+    if result["status"] == "error":
+        if payment_id in _reported:
+            return
+        next_step = (
+            "Vou tentar de novo sozinha e aviso aqui quando liberar."
+            if result["retry"]
+            else "Tentar de novo não resolve: confira o pagamento no Asaas e fale com o cliente."
+        )
+        text = f"⚠️ *Pagamento sem acesso liberado*\n\n{_describe(result)}\n\n{next_step}"
+    elif result.get("welcome_delivered") is False:
+        text = (
+            f"⚠️ *Plano liberado, mas o cliente não recebeu o aviso*\n\n{_describe(result)}\n\n"
+            "O número pode estar errado ou sem WhatsApp. Fale com o cliente."
+        )
+    elif payment_id in _reported and (result["status"] == "ok" or result.get("reason") == "duplicate_payment"):
+        text = f"✅ *Resolvido: o acesso foi liberado*\n\n{_describe(result)}"
+    else:
+        return
+
+    delivered = (evolution_client or EvolutionApiClient()).send_text(OWNER_WHATSAPP, text)
+    if not delivered:
+        logger.error("PAYMENT_OWNER_ALERT_FAILED payment=%s", payment_id)
+    elif result["status"] == "error":
+        _reported.add(payment_id)
+    else:
+        _reported.discard(payment_id)
+
+
+def release_payment(
+    payment: dict[str, Any],
+    *,
+    db_path: Path = DEFAULT_DATABASE_PATH,
+    evolution_client: EvolutionApiClient | None = None,
+) -> dict[str, Any]:
+    """Libera o plano, avisa o cliente e, se algo falhar, o dono."""
+    client = evolution_client or EvolutionApiClient()
+    result = activate_payment(payment, db_path=db_path)
+    if result["status"] == "ok":
+        result["welcome_delivered"] = client.send_text(result["phone"], result.pop("welcome_message"))
+    report_to_owner(result, evolution_client=client)
+    return result
 
 
 def process_asaas_webhook(
@@ -170,9 +205,5 @@ def process_asaas_webhook(
             "reason": "event_not_handled",
             "event": event,
         }
-
-    result = {**activate_payment(dict(payload.get("payment") or {}), db_path=db_path), "event": event}
-    if result["status"] == "ok":
-        client = evolution_client or EvolutionApiClient()
-        result["welcome_delivered"] = client.send_text(result["phone"], result.pop("welcome_message"))
-    return result
+    payment = dict(payload.get("payment") or {})
+    return {**release_payment(payment, db_path=db_path, evolution_client=evolution_client), "event": event}
