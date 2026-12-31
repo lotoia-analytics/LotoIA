@@ -36,6 +36,7 @@ from lotoia.clients.game_questions import (
 from lotoia.clients.game_questions import join_numbers as _join
 from lotoia.clients.game_questions import times as _times
 from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question, write_sql
+from lotoia.clients.group_questions import GroupQuestion, answer_group_question, has_period, read_group_question
 from lotoia.clients.interactive_menu import is_greeting
 from lotoia.clients.phone_utils import phone_lookup_candidates
 from lotoia.clients.subscription import is_subscribe_request
@@ -71,7 +72,8 @@ HELP_MESSAGE = (
     "• Esse jogo já saiu antes?\n"
     "• Analise o cartão 01 02 03... (15 dezenas)\n"
     "• Quando é o próximo sorteio?\n"
-    "• Qual dupla mais saiu nas segundas de 2026?"
+    "• Qual dupla mais saiu nas segundas de 2026?\n"
+    "• Quais as 13 dezenas iguais que mais se repetiram?"
 )
 FAILED_MESSAGE = "⚠️ Não consegui fazer essa consulta agora. Tente de novo em instantes."
 
@@ -87,8 +89,8 @@ _BOT_COMMAND = re.compile(
 )
 # O que a pessoa escreveu com todas as letras vale mais do que a leitura do Gemini.
 _SAID = r"(?:sa[eií]\w*|frequent\w*|sortead\w*|repet\w*|aparec\w*)"
-_MOST = re.compile(rf"\bmais (?:vezes )?(?:foram |s[ãa]o )?{_SAID}|\bquentes\b", re.IGNORECASE)
-_LEAST = re.compile(rf"\bmenos (?:vezes )?(?:foram |s[ãa]o )?{_SAID}|\bfri[ao]s\b", re.IGNORECASE)
+_MOST = re.compile(rf"\bmais (?:vezes )?(?:se )?(?:foram |s[ãa]o )?{_SAID}|\bquentes\b", re.IGNORECASE)
+_LEAST = re.compile(rf"\bmenos (?:vezes )?(?:se )?(?:foram |s[ãa]o )?{_SAID}|\bfri[ao]s\b", re.IGNORECASE)
 _LATE = re.compile(r"\batrasad[ao]s?\b", re.IGNORECASE)
 _NEGATED = re.compile(r"\b(?:n[ãa]o|sem|evit\w*|exceto|menos (?:as|os)|tir\w*|exclu\w*)\b", re.IGNORECASE)
 _WINDOW = re.compile(
@@ -106,6 +108,10 @@ _SHORT = re.compile(r"^(?:em|n?[oa]s?|d[eoa]s?|com|sem|s[óo]|desde|at[ée]|[úu
 _ASKS = re.compile(r"\b(?:qua(?:l|is)|quant[oa]s?|quando|quem|jogos?|cart\w+|dezenas?|resultados?)\b", re.IGNORECASE)
 _BASE_LINE = re.compile(
     r"^(?:Todos os|Últimos|Concursos? \d|Até o concurso|Lidos todos|Banco:).*", re.MULTILINE
+)
+# Uma recusa explicada com termos de programação não ajuda quem perguntou.
+_TECHNICAL = re.compile(
+    r"\b(?:sql\w*|consultas?|quer(?:y|ies)|tabelas?|linguagem|c[óo]digo|desempenho|performance|banco de dados)\b", re.IGNORECASE
 )
 _last_question: tuple[datetime, str] | None = None
 # Jogos da última resposta com dezenas inteiras, e o concurso de onde vieram; é a eles que "esse jogo" se refere.
@@ -196,12 +202,18 @@ def answer_owner(
         if question:
             logger.info("OWNER_GAME_QUESTION used=%s", question)
             message = _game_question(question, base, db_path)
+        elif groups := read_group_question(text):
+            logger.info("OWNER_GROUP_QUESTION used=%s", groups)
+            message = _group_question(groups, db_path)
         else:
             read = reader(text, previous=previous)
             request = with_written_words(read, text)
             logger.info("OWNER_QUERY read=%s used=%s", read, request)
             query = request.get("consulta")
-            if query == "livre" or (query == "ja_saiu" and has_condition(text)):
+            groups = _groups_read(request, text, previous) if query == "grupos" else None
+            if groups:
+                message = _group_question(groups, db_path)
+            elif query in {"livre", "grupos"} or (query == "ja_saiu" and has_condition(text)):
                 message = _free_query(text, previous, writer, db_path)
             elif query == "ja_saiu":
                 message = _game_question(_question_read(request, text), base, db_path)
@@ -217,6 +229,23 @@ def answer_owner(
     looked = _BASE_LINE.search(message)
     _last_base = looked[0] if looked else ""
     return message
+
+
+def _groups_read(request: dict[str, Any], text: str, previous: str) -> GroupQuestion | None:
+    """Pergunta sobre grupos que só o Gemini reconheceu, como "e de 14?", que segue com o período da anterior."""
+    groups = read_group_question(text, size=_integer(request, "tamanho"))
+    if groups is None:
+        return None
+    before = read_group_question(previous) if previous and not has_period(groups) else None
+    if before:
+        return replace(before, size=groups.size, quantity=groups.quantity or before.quantity)
+    if previous and has_condition(previous) and not has_period(groups):
+        return None  # A condição da pergunta anterior continua valendo e só a consulta livre a entende.
+    return groups
+
+
+def _group_question(question: GroupQuestion, db_path: Path) -> str:
+    return answer_group_question(ContestHistory.build(load_draws_from_database(db_path)), question)
 
 
 def _question_read(request: dict[str, Any], text: str) -> GameQuestion:
@@ -521,7 +550,8 @@ def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]],
             sql = str(plan.get("sql") or "").strip()
             about = _free_words(plan.get("calculo"))[:300]
             if not sql:
-                reason = f"\n{about}" if about else ""
+                clear = about and not _TECHNICAL.search(about)
+                reason = f"\n{about}" if clear else "\nTente perguntar de outro jeito, com mais detalhes."
                 return f"Não consigo responder isso com os resultados dos concursos.{reason}"
             try:
                 if _MISSING_PRIZE_ROW.search(sql):

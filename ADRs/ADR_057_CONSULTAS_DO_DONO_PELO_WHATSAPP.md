@@ -25,6 +25,8 @@ calcula. Também quer jogos montados com as dezenas que mais saem.
 8. A pergunta anterior só vai ao Gemini quando a nova é continuação dela, para o período não ser herdado.
 9. Um jogo não se repete no mesmo concurso (Kleyson, 2026-12-31). Os lotes do dono, do painel e do WhatsApp, são
    comparados entre si; cada cliente, com os próprios jogos. Dois clientes podem receber jogos iguais.
+10. "Quais as 13 dezenas iguais que mais se repetiram?" é consulta pronta (`number_groups.py`): conta todos os grupos
+   de 2 a 15 dezenas, com período opcional. Outras condições seguem para a consulta livre.
 
 ## Consequências
 

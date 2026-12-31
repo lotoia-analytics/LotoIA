@@ -36,6 +36,7 @@ QUERIES = (
     "padrao",
     "analisar_cartao",
     "ja_saiu",
+    "grupos",
     "proximo_concurso",
     "livre",
     "ajuda",
@@ -76,10 +77,11 @@ consulta:
 - analisar_cartao: avaliar um cartão de 15 dezenas ou mais que a pessoa mandou.
 - ja_saiu: se um jogo inteiro, ou as 15 dezenas de um concurso, já tinha sido sorteado igual antes, ou
   quantas vezes; vale também para "esse jogo" e "essas dezenas", ditos da resposta anterior do bot.
+- grupos: quais grupos de N dezenas (duplas, trios, "13 dezenas iguais") mais saíram juntos ou se repetiram;
+  ponha N em "tamanho" e quantos grupos listar em "quantidade". Se o grupo tiver de conter uma dezena, use livre.
 - proximo_concurso: número, dia ou hora do próximo sorteio.
 - livre: qualquer outra pergunta sobre os resultados da Lotofácil, inclusive quando houver condição que os
-  campos abaixo não cobrem: mês, ano, dia da semana, data, faixa de concursos, duplas ou trios de dezenas,
-  sequências, comparações, prêmios e ganhadores. Na dúvida entre ela e as de cima, use livre.
+  campos abaixo não cobrem: mês, ano, dia da semana, data, faixa de concursos, sequências, comparações, prêmios e ganhadores. Na dúvida entre ela e as de cima, use livre.
 - ajuda: só conversa, outra loteria (Mega-Sena, Lotofácil Turbo) ou assunto sem relação com a Lotofácil.
 
 Campos:
@@ -90,7 +92,7 @@ Campos:
   "mais_atrasadas", ou "padrao_lotoia" só se a pessoa pedir o padrão da LotoIA. Se ela não disser no que
   se basear, e nas outras consultas, "{NOT_SAID}".
 - dezenas: em gerar_jogos, as dezenas fixas. excluir: as que não podem entrar.
-- tamanho: dezenas por jogo, se a pessoa disse.
+- tamanho: dezenas por jogo ou, em grupos, por grupo, se a pessoa disse.
 - concurso: número do concurso em resultado ou ja_saiu. Omita para o último ou se a pessoa não disse.
 - padrao: {"; ".join(f"{key} = {label}" for key, label in QUERY_LABELS.items())}.
 
@@ -229,7 +231,8 @@ Campos:
 - titulo: o que a resposta mostra, em até 60 letras, sem afirmar o resultado. Escreva "sorteadas", nunca "sortidas".
 - calculo: em uma frase simples, o que foi contado e em quais concursos, sem termos técnicos.
 - sql: vazio se as tabelas não respondem à pergunta, se ela pedir previsão ou não for sobre a Lotofácil; nesse
-  caso explique o motivo em calculo."""
+  caso diga em calculo, em linguagem comum, que informação falta. Quem lê não é técnico: nunca fale de SQL, consulta,
+  tabela, linguagem, código ou desempenho."""
 
 
 def write_sql(
