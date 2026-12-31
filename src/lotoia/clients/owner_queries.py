@@ -481,6 +481,12 @@ def _card(past: ContestHistory, card: tuple[int, ...], contest: int) -> str:
     return "\n".join(lines)
 
 
+# "Concurso que não está em premios" daria sempre zero: a faixa sem ganhador também tem linha.
+_MISSING_PRIZE_ROW = re.compile(
+    r"\bnot\s+(?:in|exists)\s*\([^()]*\bpremios\b|\bleft\b.*\bpremios\b.*\bconcurso\s+is\s+null\b", re.I | re.S
+)
+
+
 def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]], db_path: Path) -> str:
     """Pergunta fora da lista: o Gemini monta a consulta e ela roda só na cópia dos sorteios."""
     past = ContestHistory.build(load_draws_from_database(db_path))
@@ -497,6 +503,10 @@ def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]],
                 reason = f"\n{about}" if about else ""
                 return f"Não consigo responder isso com os resultados dos concursos.{reason}"
             try:
+                if _MISSING_PRIZE_ROW.search(sql):
+                    raise SandboxError(
+                        "premios tem linha mesmo quando ninguém acertou. Use concursos.acumulou ou ganhadores = 0."
+                    )
                 result = run_query(base, sql, limit=FREE_ROWS)
             except SandboxError as exc:
                 logger.warning("OWNER_FREE_QUERY_FAILED error=%s sql=%s", exc, sql[:1000])
