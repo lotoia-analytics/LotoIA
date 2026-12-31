@@ -1,6 +1,7 @@
 """Consultas do dono pelo WhatsApp, em texto livre.
 
-O Gemini só transforma a frase em campos; os números saem dos concursos do banco.
+O Gemini transforma a frase em campos e, fora das consultas prontas, monta um SQL que só enxerga uma
+cópia dos sorteios (draws_sandbox.py). Os números saem sempre dos concursos do banco.
 Os comandos do bot (TESTE, ASSINAR, RESULTADO, quantidades) seguem o caminho de todos.
 """
 
@@ -10,6 +11,7 @@ import logging
 import random
 import re
 from collections.abc import Callable, Sequence
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -23,16 +25,17 @@ from lotoia.clients.draw_schedule import (
     resolve_open_contest,
 )
 from lotoia.clients.free_trial import is_trial_request
-from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question
+from lotoia.clients.gemini_reader import BASES, QUERIES, GeminiError, read_question, write_sql
 from lotoia.clients.interactive_menu import is_greeting
 from lotoia.clients.phone_utils import phone_lookup_candidates
 from lotoia.clients.subscription import is_subscribe_request
 from lotoia.data.loader import load_draws_from_database
 from lotoia.generator.engine import generate_ranked_games
 from lotoia.governance.lei15_core_002_sovereign import BATCH_LABEL
-from lotoia.operations.contest_prizes import load_contest_prizes
+from lotoia.operations.contest_prizes import load_contest_prizes, load_prize_rows
 from lotoia.public.persistence import GenerationEventRepository
 from lotoia.statistics.contest_queries import QUERY_LABELS, ContestHistory, parse_card
+from lotoia.statistics.draws_sandbox import SandboxError, SandboxResult, build_sandbox, run_query
 from lotoia.statistics.frequency_cards import frequency_cards
 from lotoia.statistics.official_pattern_memory import DRAW_SIZE, TOTAL_NUMBERS, learn_official_patterns
 from lotoia.statistics.prize_value import format_brl
@@ -42,6 +45,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_LIST = 10
 MAX_GAMES = 10
 PATTERN_ROWS = 6
+FREE_ROWS = 15
 FOLLOW_UP_TTL = timedelta(minutes=10)
 
 HELP_MESSAGE = (
@@ -55,7 +59,8 @@ HELP_MESSAGE = (
     "• O que falta para fechar o ciclo?\n"
     "• Esse jogo já saiu antes?\n"
     "• Analise o cartão 01 02 03... (15 dezenas)\n"
-    "• Quando é o próximo sorteio?"
+    "• Quando é o próximo sorteio?\n"
+    "• Qual dupla mais saiu nas segundas de 2026?"
 )
 FAILED_MESSAGE = "⚠️ Não consegui fazer essa consulta agora. Tente de novo em instantes."
 
@@ -149,7 +154,9 @@ def _with_written_card(request: dict[str, Any], text: str) -> dict[str, Any]:
     """Lê aqui o jogo colado e reconhece "já saiu antes?", que não pode depender só do Gemini."""
     found = dict(request)
     card = written_card(text)
-    few_numbers = found.get("consulta") == "dezenas" and 0 < len(found.get("dezenas") or []) < DRAW_SIZE
+    few_numbers = (
+        found.get("consulta") == "dezenas" and 0 < len(found.get("dezenas") or []) < DRAW_SIZE
+    ) or (found.get("consulta") == "livre" and re.search(r"(?<![\d/])\d{1,2}(?![\d/])", text) is not None)
     if _ALREADY.search(text) and (card or (_WHOLE_CARD.search(text) and not few_numbers)):
         found["consulta"] = "ja_saiu"
     if found.get("consulta") not in {"ja_saiu", "analisar_cartao"}:
@@ -165,7 +172,11 @@ def _with_written_card(request: dict[str, Any], text: str) -> dict[str, Any]:
 
 
 def answer_owner(
-    text: str, *, db_path: Path, reader: Callable[..., dict[str, Any]] = read_question
+    text: str,
+    *,
+    db_path: Path,
+    reader: Callable[..., dict[str, Any]] = read_question,
+    writer: Callable[..., dict[str, Any]] = write_sql,
 ) -> str:
     """Resposta pronta para o WhatsApp. Nunca levanta erro: o bot não pode parar por causa disto."""
     global _last_question
@@ -175,7 +186,10 @@ def answer_owner(
         read = reader(text, previous=previous)
         request = with_written_words(read, text)
         logger.info("OWNER_QUERY read=%s used=%s", read, request)
-        message = build_answer(request, db_path=db_path)
+        if request.get("consulta") == "livre":
+            message = _free_query(text, previous, writer, db_path)
+        else:
+            message = build_answer(request, db_path=db_path)
     except (GeminiError, ValueError) as exc:
         return f"⚠️ {exc}"
     except Exception as exc:  # noqa: BLE001 - fronteira do WhatsApp
@@ -449,6 +463,81 @@ def _card(past: ContestHistory, card: tuple[int, ...]) -> str:
     lines += [f"• {c.label}: {c.value} (normal de {c.low} a {c.high})" for c in outside]
     lines += ["", f"Se tivesse jogado nos {len(past.draws)} concursos:"]
     lines += [f"{hits} acertos: {_times(count)}" for hits, count in sorted(reading.past_hits.items(), reverse=True)]
+    return "\n".join(lines)
+
+
+def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]], db_path: Path) -> str:
+    """Pergunta fora da lista: o Gemini monta a consulta e ela roda só na cópia dos sorteios."""
+    past = ContestHistory.build(load_draws_from_database(db_path))
+    prizes = load_prize_rows(db_path)
+    fresh = _last_cards and datetime.now(UTC) - _last_cards[0] < FOLLOW_UP_TTL
+    shown = _join(_last_cards[1][0]) if fresh and len(_last_cards[1]) == 1 else ""
+    failed: tuple[str, str] | None = None
+    with closing(build_sandbox(past, prizes)) as base:
+        for _ in range(2):
+            plan = writer(text, previous=previous, shown=shown, failed=failed)
+            sql = str(plan.get("sql") or "").strip()
+            about = " ".join(str(plan.get("calculo") or "").split())[:300]
+            if not sql:
+                reason = f"\n{about}" if about else ""
+                return f"Não consigo responder isso com os resultados dos concursos.{reason}"
+            try:
+                result = run_query(base, sql, limit=FREE_ROWS)
+            except SandboxError as exc:
+                logger.warning("OWNER_FREE_QUERY_FAILED error=%s sql=%s", exc, sql[:1000])
+                failed = (sql, str(exc))
+                continue
+            logger.info("OWNER_FREE_QUERY sql=%s rows=%s", sql[:1000], len(result.rows))
+            title = " ".join(str(plan.get("titulo") or "").replace("*", "").split())[:80] or "Resultado"
+            return _free_answer(title, about, result, past, prizes)
+    return "Não consegui montar essa conta. Tente perguntar de outro jeito, com mais detalhes."
+
+
+def _free_value(column: str, value: Any) -> str:
+    name = column.lower()
+    if value is None:
+        return "sem dado"
+    if isinstance(value, int | float):
+        if "valor" in name or "premio" in name:
+            return format_brl(float(value))
+        if "percent" in name:
+            return f"{value:.1f}%".replace(".", ",")
+        if re.fullmatch(r"dezena(?:_?\d+)?", name) and float(value).is_integer():
+            return f"{int(value):02d}"
+        if isinstance(value, float) and not value.is_integer():
+            return f"{value:.2f}".replace(".", ",")
+        return str(int(value))
+    text = str(value)
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return f"{text[8:]}/{text[5:7]}/{text[:4]}"
+    return text[:200]
+
+
+def _free_answer(
+    title: str, about: str, result: SandboxResult, past: ContestHistory, prizes: Sequence[tuple[int, int, float, int]]
+) -> str:
+    names = [column.replace("_", " ") for column in result.columns]
+    lines = [f"🧮 *{title}*", ""]
+    for row in result.rows:
+        lines.append(
+            "• "
+            + ", ".join(
+                f"{name}: *{_free_value(column, value)}*"
+                for name, column, value in zip(names, result.columns, row, strict=True)
+            )
+        )
+    if not result.rows:
+        lines.append("Nenhum concurso atende a esse pedido.")
+    if result.truncated:
+        lines.append(f"Mostrei só as {FREE_ROWS} primeiras linhas.")
+    lines += ["", f"Como calculei: {about or 'não informado'}", f"Banco: concursos até o {past.draws[-1].contest}."]
+    if "premios" in result.tables:
+        contests = {row[0] for row in prizes}
+        lines.append(
+            f"⚠️ Só {len(contests)} dos {len(past.draws)} concursos têm prêmio gravado"
+            + (f", entre o {min(contests)} e o {max(contests)}." if contests else ".")
+        )
+    lines.append("_Conta montada por IA, pode ter erro. Confira se o cálculo é o que você pediu._")
     return "\n".join(lines)
 
 
