@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 RETRY_INTERVAL = timedelta(hours=1)
 MAX_FETCHES_PER_RUN = 10
+# Mesmo sem lote nem cliente, um concurso recente é tentado até o valor sair.
+RECENT_CONTESTS = 30
 
 
 class ContestSource(Protocol):
@@ -73,7 +75,7 @@ def load_prize_rows(db_path: str | Path = DEFAULT_DATABASE_PATH) -> list[tuple[i
 
 
 def _contests_without_prizes(db_path: str | Path) -> list[int]:
-    """Concursos usados numa conferência ou num pedido de cliente, e o último, ainda sem valores."""
+    """Concursos recentes ou usados numa conferência ou num pedido de cliente, ainda sem valores."""
     with get_session(db_path) as session:
         used = {
             int(number)
@@ -81,13 +83,12 @@ def _contests_without_prizes(db_path: str | Path) -> list[int]:
             for (number,) in session.query(column).distinct()
             if number
         }
-        latest = (
+        recent = (
             session.query(LotofacilOfficialHistory.contest_number)
             .order_by(LotofacilOfficialHistory.contest_number.desc())
-            .first()
+            .limit(RECENT_CONTESTS)
         )
-        if latest:
-            used.add(int(latest[0]))
+        used.update(int(number) for (number,) in recent)
         rows = (
             session.query(
                 LotofacilOfficialHistory.contest_number,
