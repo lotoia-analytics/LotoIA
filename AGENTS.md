@@ -94,7 +94,7 @@ python scripts/checks/postgresql_cloud_health_check.py
 python scripts/ops/railway_database_url_m_plat_063.py --json
 ```
 
-Do **not** run `cp .env.example .env`: the `Settings` model (`src/lotoia/config.py`) forbids extra keys, and `.env.example` ships many integration keys (Evolution/Messenger/Asaas) — a copied `.env` makes the whole `pytest` collection fail with `extra_forbidden`. Leave `.env` absent and rely on OS env vars (all `Settings` fields have safe defaults).
+Do **not** run `cp .env.example .env`: the `Settings` model (`src/lotoia/config.py`) forbids extra keys, and `.env.example` ships many integration keys (Evolution/Asaas) — a copied `.env` makes the whole `pytest` collection fail with `extra_forbidden`. Leave `.env` absent and rely on OS env vars (all `Settings` fields have safe defaults).
 
 ### Services (Railway production; manual start only for debugging)
 
