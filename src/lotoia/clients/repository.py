@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 
 from lotoia.clients.constants import DAILY_LIMIT, PLANS, TRIAL_GAMES_TOTAL, TRIAL_PLAN_ID
 from lotoia.clients.local_day import local_date, local_today
@@ -16,6 +17,7 @@ from lotoia.database.database import (
     LotoiaClientConferenceResult,
     LotoiaClientDailyUsage,
     LotoiaClientGeneration,
+    LotoiaClientPayment,
     create_database,
     get_session,
 )
@@ -29,6 +31,10 @@ def _model_to_dict(model: Any) -> dict[str, Any]:
 
 def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+class DuplicatePaymentError(RuntimeError):
+    """O pagamento já liberou o plano antes."""
 
 
 class ClientRepository:
@@ -54,7 +60,9 @@ class ClientRepository:
         duration_days: int = 30,
         messenger_psid: str | None = None,
         channel: str = "whatsapp",
+        payment_id: str = "",
     ) -> dict[str, Any]:
+        """Com `payment_id`, o pagamento e o plano são gravados juntos: ou os dois, ou nenhum."""
         normalized_phone = str(phone or "").strip()
         if not normalized_phone.startswith("m:"):
             normalized_phone = canonical_brazil_phone(phone)
@@ -83,6 +91,12 @@ class ClientRepository:
             "channel": str(channel or "whatsapp").strip().lower(),
         }
         with get_session(self.db_path) as session:
+            if payment_id:
+                session.add(LotoiaClientPayment(payment_id=payment_id))
+                try:
+                    session.flush()
+                except IntegrityError:
+                    raise DuplicatePaymentError(payment_id) from None
             previous = (
                 session.query(LotoiaClient).filter(LotoiaClient.phone == normalized_phone).one_or_none()
             )
