@@ -43,6 +43,35 @@ def load_contest_prizes(
     return {int(number): found.get(int(number), {}) for number in contests}
 
 
+def load_prize_rows(db_path: str | Path = DEFAULT_DATABASE_PATH) -> list[tuple[int, int, float, int]]:
+    """Concurso, acertos, valor e ganhadores de cada faixa já gravada."""
+    with get_session(db_path) as session:
+        found = (
+            session.query(LotofacilOfficialHistory.contest_number, LotofacilOfficialHistory.metadata_json)
+            .filter(
+                LotofacilOfficialHistory.is_valid == 1,
+                LotofacilOfficialHistory.metadata_json.contains("listaRateioPremio"),
+            )
+            .all()
+        )
+    rows: dict[tuple[int, int], tuple[int, int, float, int]] = {}
+    for contest, metadata in found:
+        try:
+            tiers = json.loads(metadata or "{}").get("listaRateioPremio") or []
+            for tier in tiers:
+                hits = 16 - int(tier.get("faixa") or 0)
+                if 11 <= hits <= 15:
+                    rows[int(contest), hits] = (
+                        int(contest),
+                        hits,
+                        float(tier.get("valorPremio") or 0),
+                        int(tier.get("numeroDeGanhadores") or 0),
+                    )
+        except (ValueError, TypeError, AttributeError):
+            continue  # Um registro ilegível não impede a leitura dos outros.
+    return list(rows.values())
+
+
 def _contests_without_prizes(db_path: str | Path) -> list[int]:
     """Concursos usados numa conferência ou num pedido de cliente, e o último, ainda sem valores."""
     with get_session(db_path) as session:

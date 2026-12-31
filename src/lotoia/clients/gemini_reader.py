@@ -1,4 +1,6 @@
-"""Usa o Gemini só para entender a pergunta do dono; quem calcula é a LotoIA.
+"""Usa o Gemini para entender a pergunta do dono e, fora das consultas prontas, montar o SQL dela.
+
+Quem calcula é sempre a LotoIA, e o Gemini nunca recebe os resultados nem acessa o banco (ADR 058).
 
 Vai para o Google apenas o texto que o dono escreveu, sem telefone e sem números longos
 (CPF, celular). No plano grátis o Google pode usar esse texto para melhorar os produtos dele.
@@ -16,6 +18,7 @@ from typing import Any
 import requests
 
 from lotoia.statistics.contest_queries import QUERY_LABELS
+from lotoia.statistics.draws_sandbox import SCHEMA as TABLES
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +37,7 @@ QUERIES = (
     "analisar_cartao",
     "ja_saiu",
     "proximo_concurso",
+    "livre",
     "ajuda",
 )
 NOT_SAID = "nao_informada"
@@ -73,7 +77,10 @@ consulta:
 - ja_saiu: se um jogo inteiro, ou as 15 dezenas de um concurso, já tinha sido sorteado igual antes, ou
   quantas vezes; vale também para "esse jogo" e "essas dezenas", ditos da resposta anterior do bot.
 - proximo_concurso: número, dia ou hora do próximo sorteio.
-- ajuda: qualquer outro assunto, conversa, outra loteria (Mega-Sena, Lotofácil Turbo) ou pedido confuso.
+- livre: qualquer outra pergunta sobre os resultados da Lotofácil, inclusive quando houver condição que os
+  campos abaixo não cobrem: mês, ano, dia da semana, data, faixa de concursos, duplas ou trios de dezenas,
+  sequências, comparações, prêmios e ganhadores. Na dúvida entre ela e as de cima, use livre.
+- ajuda: só conversa, outra loteria (Mega-Sena, Lotofácil Turbo) ou assunto sem relação com a Lotofácil.
 
 Campos:
 - ordem, em frequencia: "mais" ou "menos"; nas outras consultas, "{NOT_SAID}".
@@ -113,20 +120,16 @@ def safe_text(text: str) -> str:
     return _LONG_NUMBER.sub("#", " ".join(str(text or "").split()))[:MAX_TEXT]
 
 
-def read_question(text: str, *, previous: str = "", session: Any = requests) -> dict[str, Any]:
-    """Devolve o pedido em campos. Os valores ainda precisam ser conferidos por quem usa."""
+def _ask(instruction: str, prompt: str, schema: dict[str, Any], session: Any) -> dict[str, Any]:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
         raise GeminiError(NO_KEY_MESSAGE)
-    prompt = f"Pergunta: {safe_text(text)}"
-    if previous:
-        prompt = f"Pergunta anterior: {safe_text(previous)}\n{prompt}"
     body = {
-        "systemInstruction": {"parts": [{"text": INSTRUCTION}]},
+        "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
-            "responseJsonSchema": SCHEMA,
+            "responseJsonSchema": schema,
         },
     }
     url = API_URL.format(model=os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL)
@@ -151,3 +154,64 @@ def read_question(text: str, *, previous: str = "", session: Any = requests) -> 
         logger.warning("GEMINI_BAD_ANSWER error=%s", type(exc).__name__)
         raise GeminiError(UNAVAILABLE_MESSAGE) from exc
     return found if isinstance(found, dict) else {}
+
+
+def _with_previous(text: str, previous: str) -> str:
+    prompt = f"Pergunta: {safe_text(text)}"
+    return f"Pergunta anterior: {safe_text(previous)}\n{prompt}" if previous else prompt
+
+
+def read_question(text: str, *, previous: str = "", session: Any = requests) -> dict[str, Any]:
+    """Devolve o pedido em campos. Os valores ainda precisam ser conferidos por quem usa."""
+    return _ask(INSTRUCTION, _with_previous(text, previous), SCHEMA, session)
+
+
+SQL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "sql": {"type": "string"},
+        "titulo": {"type": "string"},
+        "calculo": {"type": "string"},
+    },
+    "required": ["sql", "titulo", "calculo"],
+}
+
+SQL_INSTRUCTION = f"""Você escreve UMA consulta SQLite (SELECT ou WITH, sem RECURSIVE) que responde a uma pergunta
+sobre a Lotofácil da Caixa. Outra pessoa executa a consulta; você não vê os dados. Nunca escreva resultados.
+
+Tabelas:
+{TABLES}
+Significado:
+- concursos: um por linha. data em AAAA-MM-DD; dia_semana é segunda, terça, quarta, quinta, sexta, sábado ou
+  domingo; jogo são as 15 dezenas em ordem, "01 02 03 ..."; pares, impares, primos, fibonacci e moldura contam
+  as dezenas de cada tipo; repetidas conta as que vieram do concurso anterior.
+- sorteadas: uma linha por dezena sorteada; posicao é a ordem crescente, de 1 a 15. É a tabela certa para
+  frequência, duplas e trios (junte-a com ela mesma com a.dezena < b.dezena).
+- dezenas: as 25 dezenas do volante; par, primo, fibonacci e moldura são 0 ou 1.
+- premios: por concurso e acertos (11 a 15). Só alguns concursos têm prêmio gravado.
+
+Regras:
+- "Último" é o maior concurso. "Últimos N" são os N maiores.
+- Inclua a contagem que sustenta a resposta e, em porcentagens, o total usado.
+- Ordene do mais importante para o menos e use LIMIT 15 ou menos.
+- Dê às colunas nomes curtos em português, sem acento: "vezes", "concurso", "dezena". Use "dezena" ou
+  "dezena_1", "dezena_2" para dezenas, "percentual" para porcentagem de 0 a 100 e "valor" para reais.
+- Uma dezena que não saiu nenhuma vez também conta: parta da tabela dezenas quando isso importar.
+
+Campos:
+- titulo: o que a resposta mostra, em até 60 letras, sem afirmar o resultado.
+- calculo: em uma frase simples, o que foi contado e em quais concursos, sem termos técnicos.
+- sql: vazio se as tabelas não respondem à pergunta, se ela pedir previsão ou não for sobre a Lotofácil; nesse
+  caso explique o motivo em calculo."""
+
+
+def write_sql(
+    text: str, *, previous: str = "", shown: str = "", failed: tuple[str, str] | None = None, session: Any = requests
+) -> dict[str, Any]:
+    """Pede uma consulta para uma pergunta fora da lista. O SQL devolvido não é confiável."""
+    prompt = _with_previous(text, previous)
+    if shown:
+        prompt = f"Jogo da última resposta, a que \"esse jogo\" se refere: {shown}\n{prompt}"
+    if failed:
+        prompt += f"\n\nA consulta abaixo falhou. Corrija.\n{failed[0][:2000]}\nErro: {failed[1]}"
+    return _ask(SQL_INSTRUCTION, prompt, SQL_SCHEMA, session)

@@ -294,6 +294,72 @@ def test_written_card_formats() -> None:
         assert owner_queries.written_card(f"analise {separator.join(f'{n:02d}' for n in LOW)}.") == list(LOW)
 
 
+def _free(db_path: Path, *plans: dict[str, Any], text: str = "qual dupla mais saiu?") -> tuple[str, list[dict[str, Any]]]:
+    calls: list[dict[str, Any]] = []
+
+    def writer(_: str, **context: Any) -> dict[str, Any]:
+        calls.append(context)
+        return plans[len(calls) - 1]
+
+    reader = lambda *_, **__: {"consulta": "livre"}  # noqa: E731
+    return owner_queries.answer_owner(text, db_path=db_path, reader=reader, writer=writer), calls
+
+
+def test_free_query_shows_the_answer_and_how_it_was_done(db_path: Path) -> None:
+    sql = """SELECT a.dezena AS dezena_1, b.dezena AS dezena_2, count(*) AS vezes, 100.0 AS percentual
+        FROM sorteadas a JOIN sorteadas b ON a.concurso = b.concurso AND a.dezena < b.dezena
+        GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 1"""
+    message, _ = _free(db_path, {"sql": sql, "titulo": "Dupla que mais saiu", "calculo": "Contei os pares."})
+    assert "🧮 *Dupla que mais saiu*" in message
+    assert "dezena 1: *11*, dezena 2: *12*, vezes: *4*, percentual: *100,0%*" in message
+    assert "Como calculei: Contei os pares." in message and "até o 3004" in message
+    assert "pode ter erro" in message and "prêmio gravado" not in message
+
+
+def test_free_query_about_prizes_tells_how_many_contests_have_them(db_path: Path) -> None:
+    with get_session(db_path) as session:
+        row = session.get(LotofacilOfficialHistory, 3004)
+        row.metadata_json = json.dumps(
+            {"listaRateioPremio": [{"faixa": 1, "valorPremio": 777989.96, "numeroDeGanhadores": 2}]}
+        )
+        session.commit()
+    sql = "SELECT c.data, p.valor, p.ganhadores FROM premios p JOIN concursos c USING (concurso) WHERE p.acertos = 15"
+    message, _ = _free(db_path, {"sql": sql, "titulo": "Maior prêmio", "calculo": "x"})
+    assert "data: *04/12/2026*, valor: *R$ 777.989,96*, ganhadores: *2*" in message
+    assert "Só 1 dos 4 concursos têm prêmio gravado" in message
+
+
+def test_free_query_cannot_see_clients_or_change_draws(db_path: Path) -> None:
+    ClientRepository(db_path).activate_client(phone=STRANGER, plan="completo", valor_pago=9.9, name="Ana")
+    attacks = [{"sql": "SELECT phone FROM lotoia_clients"}, {"sql": "DELETE FROM concursos"}]
+    message, calls = _free(db_path, *attacks)
+    assert "Não consegui montar" in message and "Ana" not in message and STRANGER not in message
+    assert calls[1]["failed"][0] == "SELECT phone FROM lotoia_clients"
+    assert "Concurso 3004" in _ask(db_path, consulta="resultado")
+
+
+def test_free_query_is_corrected_once(db_path: Path) -> None:
+    good = {"sql": "SELECT count(*) AS concursos FROM concursos", "titulo": "Total", "calculo": "Contei."}
+    message, calls = _free(db_path, {"sql": "SELECT nada FROM concursos"}, good)
+    assert "concursos: *4*" in message and len(calls) == 2
+
+
+def test_free_query_without_sql_or_rows(db_path: Path) -> None:
+    refused, _ = _free(db_path, {"sql": "", "calculo": "Não dá para prever o próximo sorteio."})
+    assert "Não consigo responder" in refused and "prever" in refused
+    empty, _ = _free(db_path, {"sql": "SELECT concurso FROM concursos WHERE soma = 1"})
+    assert "Nenhum concurso atende" in empty
+
+
+def test_free_query_knows_the_last_game_and_leaves_few_numbers_alone(db_path: Path) -> None:
+    _answer(db_path, "último resultado", consulta="resultado")
+    plan = {"sql": "SELECT 1 AS vezes"}
+    _, calls = _free(db_path, plan, text="quantos múltiplos de 4 tem esse jogo?")
+    assert calls[0]["shown"].startswith("11 12 13")
+    _, calls = _free(db_path, plan, text="essas dezenas 13 e 14 já saíram juntas?")
+    assert len(calls) == 1
+
+
 def test_plain_game_request_uses_the_lotoia_generator(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(owner_queries, "generate_ranked_games", lambda **_: [{"numbers": list(HIGH)}])
     unsaid = _ask(db_path, consulta="gerar_jogos", base="nao_informada")
@@ -388,6 +454,17 @@ def test_only_the_masked_text_goes_out(monkeypatch: pytest.MonkeyPatch) -> None:
     body = json.dumps(sent["json"], ensure_ascii=False)
     assert "123.456" not in body and "8330" not in body
     assert "segredo" not in body and "segredo" not in url
+
+
+def test_sql_request_sends_the_tables_and_no_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    google = _Google((200, {"sql": "SELECT 1"}))
+    found = gemini_reader.write_sql(
+        "e do cel (66) 99235-8330?", previous="oi", shown="01 02", failed=("SELECT x", "no such column: x"), session=google
+    )
+    assert found == {"sql": "SELECT 1"}
+    body = json.dumps(google.calls[0][1]["json"], ensure_ascii=False)
+    assert "CREATE TABLE sorteadas" in body and "no such column: x" in body and "8330" not in body
 
 
 def test_mask_keeps_cards_and_contests() -> None:
