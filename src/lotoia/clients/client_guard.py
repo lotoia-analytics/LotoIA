@@ -14,6 +14,7 @@ from lotoia.clients.constants import (
 )
 from lotoia.clients.free_trial import TRIAL_ENDED_MESSAGE, TRIAL_GAMES_USED_MESSAGE, is_trial_client
 from lotoia.clients.interactive_menu import is_format_allowed_for_client
+from lotoia.clients.local_day import local_date
 from lotoia.clients.plan_entitlements import (
     effective_formato_maximo,
     effective_formats_label,
@@ -39,7 +40,7 @@ def _format_expiration(value: datetime | date | str | None) -> str:
     if value is None:
         return "-"
     if isinstance(value, datetime):
-        return value.astimezone(UTC).strftime("%d/%m/%Y")
+        return local_date(value).strftime("%d/%m/%Y")
     if isinstance(value, date):
         return value.strftime("%d/%m/%Y")
     return str(value)[:10]
@@ -125,8 +126,6 @@ def validate_request(
                 f"Seu plano {plan_name} permite: {plan_formats}.\n"
                 f"O formato {resolved_formato}D não está incluído."
             )
-            if plan_name == "completo" and formato_maximo <= 15:
-                format_message += "\nApós 7 dias você libera 15D + 20D."
         return ValidationResult(
             ok=False,
             error_code="FORMAT_NOT_ALLOWED",

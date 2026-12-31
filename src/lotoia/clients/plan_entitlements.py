@@ -96,16 +96,8 @@ def _plan_formato_maximo(client: Mapping[str, Any]) -> int:
 
 
 def effective_formats_label(client: Mapping[str, Any]) -> str:
-    if only_15_released():
-        return "15D"
-    plan_key = normalize_plan_key(str(client.get("plan") or ""))
-    if plan_key == DEFAULT_PLAN_ID:
-        if is_trial_phase(client):
-            return "15D (fase inicial — 7 dias)"
-        return str(PLANS[DEFAULT_PLAN_ID].get("formats") or "15D + 20D")
-    if plan_key in LEGACY_PLANS:
-        return str(LEGACY_PLANS[plan_key].get("formats") or f"{effective_formato_maximo(client)}D")
-    return f"até {effective_formato_maximo(client)}D"
+    formato_maximo = effective_formato_maximo(client)
+    return "15D" if formato_maximo <= 15 else f"15D + {formato_maximo}D"
 
 
 def subscription_duration_days(plan: str | None) -> int:

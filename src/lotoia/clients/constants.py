@@ -6,7 +6,6 @@ PLANS: dict[str, dict[str, float | int | str]] = {
     DEFAULT_PLAN_ID: {
         "price": 9.90,
         "formato_max": 20,
-        "formats": "15D (7 dias) → 15D + 20D",
         "trial_days": 7,
         "trial_formato_max": 15,
         "full_access_days": 23,
@@ -18,12 +17,12 @@ PLAN_PRICE_LABEL = f"R${float(PLANS[DEFAULT_PLAN_ID]['price']):.2f}".replace("."
 
 # Planos legados — clientes ativados antes da unificação (somente leitura/enforcement).
 LEGACY_PLANS: dict[str, dict[str, float | int | str]] = {
-    "basico": {"price": 15.99, "formato_max": 15, "formats": "15D"},
-    "plus": {"price": 29.99, "formato_max": 16, "formats": "15D + 16D"},
-    "avancado": {"price": 39.99, "formato_max": 17, "formats": "15D + 17D"},
-    "pro": {"price": 49.99, "formato_max": 18, "formats": "15D + 18D"},
-    "master": {"price": 59.99, "formato_max": 19, "formats": "15D + 19D"},
-    "elite": {"price": 69.99, "formato_max": 20, "formats": "15D + 20D"},
+    "basico": {"price": 15.99, "formato_max": 15},
+    "plus": {"price": 29.99, "formato_max": 16},
+    "avancado": {"price": 39.99, "formato_max": 17},
+    "pro": {"price": 49.99, "formato_max": 18},
+    "master": {"price": 59.99, "formato_max": 19},
+    "elite": {"price": 69.99, "formato_max": 20},
 }
 
 # Webhooks/checkout antigos continuam ativando o plano único atual.

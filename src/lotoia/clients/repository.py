@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from lotoia.clients.constants import DAILY_LIMIT, PLANS, TRIAL_GAMES_TOTAL, TRIAL_PLAN_ID
+from lotoia.clients.local_day import local_date, local_today
 from lotoia.clients.plan_entitlements import enrich_client_entitlements, resolve_plan_for_activation, subscription_duration_days
 from lotoia.database.database import (
     DEFAULT_DATABASE_PATH,
@@ -180,7 +181,7 @@ class ClientRepository:
         return max(TRIAL_GAMES_TOTAL - int(used or 0), 0)
 
     def get_daily_jogos_count(self, client_id: int, *, usage_date: date | None = None) -> int:
-        target_date = usage_date or datetime.now(UTC).date()
+        target_date = usage_date or local_today()
         with get_session(self.db_path) as session:
             row = (
                 session.query(LotoiaClientDailyUsage)
@@ -193,7 +194,7 @@ class ClientRepository:
             return int(row.jogos_count if row else 0)
 
     def increment_daily_usage(self, client_id: int, *, quantidade: int) -> dict[str, Any]:
-        target_date = datetime.now(UTC).date()
+        target_date = local_today()
         with get_session(self.db_path) as session:
             row = (
                 session.query(LotoiaClientDailyUsage)
@@ -258,7 +259,7 @@ class ClientRepository:
         plan_filter: str = "todos",
         channel_filter: str = "todos",
     ) -> list[dict[str, Any]]:
-        today = datetime.now(UTC).date()
+        today = local_today()
         with get_session(self.db_path) as session:
             stats_by_client: dict[int, dict[str, Any]] = {}
             for client_id, total_geracoes, total_jogos, ultima_geracao in session.query(
@@ -281,10 +282,9 @@ class ClientRepository:
 
             rows: list[dict[str, Any]] = []
             for client in client_query.all():
-                expiration = client.data_expiracao
-                expiration_utc = expiration if expiration.tzinfo else expiration.replace(tzinfo=UTC)
-                dias_restantes = max((expiration_utc.date() - today).days, 0)
-                effective_status = "ativo" if client.status == "ativo" and expiration_utc.date() >= today else "expirado"
+                expiration_day = local_date(client.data_expiracao)
+                dias_restantes = max((expiration_day - today).days, 0)
+                effective_status = "ativo" if client.status == "ativo" and expiration_day >= today else "expirado"
                 if status_filter != "todos" and effective_status != status_filter:
                     continue
                 stats = stats_by_client.get(int(client.id), {})
@@ -386,8 +386,7 @@ class ClientRepository:
         expiration = client.get("data_expiracao")
         dias_restantes = 0
         if isinstance(expiration, datetime):
-            expiration_utc = expiration if expiration.tzinfo else expiration.replace(tzinfo=UTC)
-            dias_restantes = max((expiration_utc.date() - datetime.now(UTC).date()).days, 0)
+            dias_restantes = max((local_date(expiration) - local_today()).days, 0)
         saldo_hoje = max(DAILY_LIMIT - jogos_hoje, 0)
         return enrich_client_entitlements(
             {
@@ -406,8 +405,7 @@ class ClientRepository:
         expiration = client.get("data_expiracao")
         dias_restantes = 0
         if isinstance(expiration, datetime):
-            expiration_utc = expiration if expiration.tzinfo else expiration.replace(tzinfo=UTC)
-            dias_restantes = max((expiration_utc.date() - datetime.now(UTC).date()).days, 0)
+            dias_restantes = max((local_date(expiration) - local_today()).days, 0)
         return enrich_client_entitlements(
             {
                 "name": str(client.get("name", "") or ""),

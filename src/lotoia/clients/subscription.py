@@ -42,9 +42,6 @@ PRICE = float(PLANS[DEFAULT_PLAN_ID]["price"])
 SUBSCRIPTION_DAYS = int(PLANS[DEFAULT_PLAN_ID]["subscription_days"])
 PAID_STATUSES = frozenset({"RECEIVED", "CONFIRMED"})
 
-# O nome fica só na memória até o PIX ser gerado; se o serviço reiniciar, o bot pergunta de novo.
-_pending_names: dict[str, str] = {}
-
 _SUBSCRIBE_REQUEST = re.compile(
     r"(?:(?:oi|ol[aá])[,!. ]+)?(?:(?:eu )?(?:quero|gostaria de|vou) )?(?:assinar|renovar)"
     r"(?: (?:o |a |meu )?(?:plano|assinatura))?(?: (?:[ao] |d[ao] )?loto ?ia)?[.! ]*",
@@ -204,14 +201,15 @@ class SubscriptionFlow:
         return state if datetime.now(UTC) - updated_at <= ttl else ""
 
     def _finish(self) -> None:
-        _pending_names.pop(self.phone, None)
         self.states.reset_state(self.phone)
 
     def _prompt(self, message: str) -> dict[str, Any]:
         return {"status": "prompt", "phone": self.phone, "message": message}
 
     def _known_name(self) -> str:
-        return _pending_names.get(self.phone) or str((self.client or {}).get("name") or "").strip()
+        # Fica no banco para resistir a um reinício; qualquer troca de estado o apaga.
+        form_name = str(self.states.get_state(self.phone).get("form_name") or "")
+        return form_name or str((self.client or {}).get("name") or "").strip()
 
     def _start(self) -> dict[str, Any]:
         if str((self.client or {}).get("status") or "").lower() == "bloqueado":
@@ -227,7 +225,6 @@ class SubscriptionFlow:
             if pending:
                 return pending
         self.states.clear_awaiting_concurso(self.phone)
-        _pending_names.pop(self.phone, None)
         if self._known_name():
             self.states.set_state(self.phone, STATE_CPF)
             return self._prompt(f"{_offer(self.client)}\n\n{_cpf_question()}")
@@ -251,8 +248,7 @@ class SubscriptionFlow:
         name, document = _split_name_and_document(_normalize(text))
         if not _is_valid_name(name):
             return self._prompt(NAME_INVALID_MESSAGE)
-        _pending_names[self.phone] = name
-        self.states.set_state(self.phone, STATE_CPF)
+        self.states.set_state(self.phone, STATE_CPF, form_name=name)
         if document:
             return self._receive_document(document)
         return self._prompt(f"Obrigado, {name.split()[0]}!\n\n{_cpf_question()}")
@@ -273,9 +269,8 @@ class SubscriptionFlow:
             )
         except (AsaasError, KeyError) as exc:
             logger.error("SUBSCRIPTION_PIX_FAILED error=%s", exc)
-            self.states.set_state(self.phone, STATE_CPF)
+            self.states.set_state(self.phone, STATE_CPF, form_name=name)
             return self._prompt(PIX_FAILED_MESSAGE)
-        _pending_names.pop(self.phone, None)
         self.states.set_state(self.phone, f"{STATE_PIX_PREFIX}{charge.payment_id}")
         return _pix_result(self.phone, charge)
 

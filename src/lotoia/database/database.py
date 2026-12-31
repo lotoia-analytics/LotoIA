@@ -230,6 +230,8 @@ class WhatsAppConversationState(Base):
 
     phone: Mapped[str] = mapped_column(String(32), primary_key=True)
     state: Mapped[str] = mapped_column(String(40), default="initial", nullable=False)
+    # Nome dado na assinatura, só enquanto o bot espera o CPF.
+    form_name: Mapped[str] = mapped_column(String(80), default="", server_default="", nullable=False)
     last_interaction: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -1446,6 +1448,13 @@ def create_database(path: Path = DEFAULT_DATABASE_PATH) -> None:
                 """
             )
             applied_migrations.append("whatsapp_conversation_state")
+            state_columns = {column["name"] for column in inspector.get_columns("whatsapp_conversation_state")}
+            if "form_name" not in state_columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE whatsapp_conversation_state "
+                    "ADD COLUMN IF NOT EXISTS form_name VARCHAR(80) NOT NULL DEFAULT ''"
+                )
+                applied_migrations.append("whatsapp_conversation_state.form_name")
             connection.exec_driver_sql(
                 "CREATE INDEX IF NOT EXISTS idx_clients_messenger_psid ON lotoia_clients(messenger_psid)"
             )
@@ -2190,6 +2199,15 @@ def create_database(path: Path = DEFAULT_DATABASE_PATH) -> None:
             """
         )
         applied_migrations.append("whatsapp_conversation_state")
+        state_columns = {
+            row[1]
+            for row in connection.exec_driver_sql("PRAGMA table_info(whatsapp_conversation_state)").fetchall()
+        }
+        if "form_name" not in state_columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE whatsapp_conversation_state ADD COLUMN form_name TEXT NOT NULL DEFAULT ''"
+            )
+            applied_migrations.append("whatsapp_conversation_state.form_name")
     if applied_migrations:
         logger.info(
             "Institutional schema migration applied on %s: %s",

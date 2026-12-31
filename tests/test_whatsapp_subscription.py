@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from lotoia.clients import subscription
 from lotoia.clients.asaas_client import AsaasClient, AsaasError
 from lotoia.clients.asaas_webhook import process_asaas_webhook
 from lotoia.clients.cpf_cnpj import is_valid_cpf_cnpj
@@ -74,7 +75,6 @@ def asaas(monkeypatch: pytest.MonkeyPatch) -> _FakeAsaas:
     monkeypatch.setenv("ASAAS_API_KEY", "test-key")
     monkeypatch.setattr(AsaasClient, "_request", lambda self, *args: fake.request(self, *args))
     monkeypatch.setattr("lotoia.clients.asaas_webhook._resolve_customer_name", lambda payment: "Maria da Silva")
-    subscription._pending_names.clear()
     return fake
 
 
@@ -188,6 +188,39 @@ def test_cancel_leaves_the_form(db_path: Path) -> None:
     _say(db_path, "assinar")
     assert "cancelada" in _say(db_path, "CANCELAR")[0]
     assert _say(db_path, "Maria da Silva") == []
+
+
+def _form_name(db_path: Path) -> str:
+    with get_session(db_path) as session:
+        return session.get(WhatsAppConversationState, PHONE).form_name
+
+
+def test_name_survives_a_restart_and_is_erased_after_the_pix(db_path: Path, asaas: _FakeAsaas) -> None:
+    _say(db_path, "assinar")
+    _say(db_path, "Maria da Silva")
+    assert _form_name(db_path) == "Maria da Silva"
+    # Um processo novo não tem nada na memória: só o banco pode responder pelo nome.
+    code = (
+        "import sys; from pathlib import Path\n"
+        "from lotoia.clients.subscription import SubscriptionFlow\n"
+        "print(SubscriptionFlow(sys.argv[1], client=None, db_path=Path(sys.argv[2]))._known_name())"
+    )
+    output = subprocess.run(
+        [sys.executable, "-c", code, PHONE, str(db_path)], capture_output=True, text=True, check=True
+    ).stdout
+    assert "Maria da Silva" in output
+
+    assert _say(db_path, CPF)[1].startswith("PIX-")
+    assert asaas.calls[0][2]["name"] == "Maria da Silva"
+    assert _form_name(db_path) == ""
+
+
+def test_cancel_and_new_request_erase_the_name(db_path: Path) -> None:
+    for leave in ("cancelar", "assinar"):
+        _say(db_path, "assinar")
+        _say(db_path, "Maria da Silva")
+        _say(db_path, leave)
+        assert _form_name(db_path) == ""
 
 
 def test_asaas_failure_keeps_the_form_open(db_path: Path, asaas: _FakeAsaas) -> None:
