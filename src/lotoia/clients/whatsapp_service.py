@@ -50,6 +50,7 @@ from lotoia.clients.interactive_menu import (
     set_awaiting_custom_quantity,
 )
 from lotoia.clients.owner_queries import answer_owner, is_bot_command, is_owner
+from lotoia.clients.owner_question_log import save_owner_question
 from lotoia.clients.message_parser import parse_whatsapp_message
 from lotoia.clients.draw_schedule import resolve_open_contest
 from lotoia.clients.result_conference_service import ResultConferenceService, parse_contest_number
@@ -380,7 +381,9 @@ def process_whatsapp_webhook(
         if state_repo.is_awaiting_concurso(reply_phone):
             state_repo.clear_awaiting_concurso(reply_phone)
         clear_awaiting_custom_quantity(phone)
-        return {"status": "ok", "phone": reply_phone, "message": answer_owner(text, db_path=db_path)}
+        answer = answer_owner(text, db_path=db_path)
+        save_owner_question(text, answer, db_path=db_path)
+        return {"status": "ok", "phone": reply_phone, "message": answer}
 
     result_conference = ResultConferenceService(db_path)
     contest_number = parse_contest_number(text)

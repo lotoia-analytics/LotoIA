@@ -244,6 +244,21 @@ class WhatsAppConversationState(Base):
     )
 
 
+class OwnerQuestion(Base):
+    """Pergunta do dono ao bot e a resposta dada, para medir os acertos. Mensagem de cliente não entra aqui."""
+
+    __tablename__ = "owner_questions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+    )
+    question: Mapped[str] = mapped_column(String, nullable=False)
+    answer: Mapped[str] = mapped_column(String, nullable=False)
+
+
 class LotoiaClient(Base):
     __tablename__ = "lotoia_clients"
 
