@@ -68,6 +68,15 @@ _BASE_TITLES = {
 _BOT_COMMAND = re.compile(
     r"\d+|\d{1,2} ?jogos?|\d{1,2} ?x ?\d{2} ?d?|resultados?(?: \d+)?|menu|(?:já )?paguei", re.IGNORECASE
 )
+# O que a pessoa escreveu com todas as letras vale mais do que a leitura do Gemini.
+_SAID = r"(?:sa[eií]\w*|frequent\w*|sortead\w*|repet\w*|aparec\w*)"
+_MOST = re.compile(rf"\bmais (?:vezes )?(?:foram |s[ãa]o )?{_SAID}|\bquentes\b", re.IGNORECASE)
+_LEAST = re.compile(rf"\bmenos (?:vezes )?(?:foram |s[ãa]o )?{_SAID}|\bfri[ao]s\b", re.IGNORECASE)
+_LATE = re.compile(r"\batrasad[ao]s?\b", re.IGNORECASE)
+_NEGATED = re.compile(r"\b(?:n[ãa]o|sem|evit\w*|exceto|menos (?:as|os)|tir\w*|exclu\w*)\b", re.IGNORECASE)
+_WINDOW = re.compile(
+    r"\b[úu]ltim[ao]s (\d{1,4})\b(?! (?:dezenas|n[úu]meros|jogos))|\b(\d{1,4}) [úu]ltim[ao]s\b", re.IGNORECASE
+)
 _last_question: tuple[datetime, str] | None = None
 
 
@@ -86,6 +95,32 @@ def is_bot_command(text: str) -> bool:
     )
 
 
+def with_written_words(request: dict[str, Any], text: str) -> dict[str, Any]:
+    """Põe no pedido a base, a ordem e a janela escritas na frase, mesmo que o Gemini as tenha perdido."""
+    plain = " ".join(text.split())
+    found = dict(request)
+    window = _WINDOW.search(plain)
+    if window:
+        found["concursos"] = int(window[1] or window[2])
+    named = [
+        (base, order)
+        for pattern, base, order in (
+            (_MOST, "mais_saem", "mais"),
+            (_LEAST, "menos_saem", "menos"),
+            (_LATE, "mais_atrasadas", None),
+        )
+        if pattern.search(plain)
+    ]
+    # Com duas ideias na frase ou uma negação, só o Gemini sabe separar.
+    if len(named) == 1 and not _NEGATED.search(plain):
+        base, order = named[0]
+        if found.get("consulta") == "gerar_jogos":
+            found["base"] = base
+        elif found.get("consulta") == "frequencia" and order:
+            found["ordem"] = order
+    return found
+
+
 def answer_owner(
     text: str, *, db_path: Path, reader: Callable[..., dict[str, Any]] = read_question
 ) -> str:
@@ -94,7 +129,9 @@ def answer_owner(
     now = datetime.now(UTC)
     previous = _last_question[1] if _last_question and now - _last_question[0] < FOLLOW_UP_TTL else ""
     try:
-        request = reader(text, previous=previous)
+        read = reader(text, previous=previous)
+        request = with_written_words(read, text)
+        logger.info("OWNER_QUERY read=%s used=%s", read, request)
         message = build_answer(request, db_path=db_path)
     except (GeminiError, ValueError) as exc:
         return f"⚠️ {exc}"
@@ -225,7 +262,9 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: 
     asked = _integer(request, "quantidade") or 1
     count = min(asked, MAX_GAMES)
     fixed, excluded = _numbers(request, "dezenas"), _numbers(request, "excluir")
-    base = request.get("base") if request.get("base") in BASES else "padrao_lotoia"
+    base = request.get("base") if request.get("base") in BASES else ""
+    unsaid = not base
+    base = base or "padrao_lotoia"
     if base == "padrao_lotoia" and (fixed or excluded):
         base = "mais_saem"  # O gerador da LotoIA não aceita dezenas fixas; o título diz a base usada.
     if base == "padrao_lotoia":
@@ -256,6 +295,8 @@ def _games(past: ContestHistory, request: dict[str, Any], window: int, db_path: 
     lines.append("")
     lines += [f"Jogo {index:02d}:\n{_join(card)}" for index, card in enumerate(cards, start=1)]
     lines.append("")
+    if unsaid and base == "padrao_lotoia":
+        lines.append("Não identifiquei uma base no pedido, então usei o padrão da LotoIA.")
     if asked > MAX_GAMES:
         lines.append(f"Por aqui monto até {MAX_GAMES} jogos por vez.")
     if _integer(request, "tamanho") not in (0, DRAW_SIZE):

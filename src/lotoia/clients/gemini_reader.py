@@ -35,6 +35,7 @@ QUERIES = (
     "proximo_concurso",
     "ajuda",
 )
+NOT_SAID = "nao_informada"
 BASES = ("mais_saem", "menos_saem", "mais_atrasadas", "padrao_lotoia")
 
 _NUMBERS = {"type": "array", "items": {"type": "integer"}}
@@ -42,21 +43,22 @@ SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "consulta": {"type": "string", "enum": list(QUERIES)},
-        "ordem": {"type": "string", "enum": ["mais", "menos"]},
+        "ordem": {"type": "string", "enum": ["mais", "menos", NOT_SAID]},
         "concursos": {"type": "integer"},
         "quantidade": {"type": "integer"},
-        "base": {"type": "string", "enum": list(BASES)},
+        "base": {"type": "string", "enum": [*BASES, NOT_SAID]},
         "dezenas": _NUMBERS,
         "excluir": _NUMBERS,
         "tamanho": {"type": "integer"},
         "concurso": {"type": "integer"},
         "padrao": {"type": "string", "enum": list(QUERY_LABELS)},
     },
-    "required": ["consulta"],
+    # Obrigatórios para uma omissão do Gemini não virar, calada, um valor padrão.
+    "required": ["consulta", "ordem", "base", "concursos", "quantidade"],
 }
 
 INSTRUCTION = f"""Você classifica perguntas sobre a Lotofácil da Caixa (dezenas de 1 a 25, 15 sorteadas).
-Responda só com o JSON. Nunca calcule nem invente resultados. Preencha só o que a pessoa disse.
+Responda só com o JSON. Nunca calcule nem invente resultados. Não suponha o que a pessoa não disse.
 
 consulta:
 - frequencia: ranking das dezenas que mais ou menos saíram.
@@ -71,16 +73,21 @@ consulta:
 - ajuda: qualquer outro assunto, conversa, outra loteria (Mega-Sena, Lotofácil Turbo) ou pedido confuso.
 
 Campos:
-- ordem: "mais" ou "menos", para frequencia.
-- concursos: quantos concursos recentes olhar. Omita se a pessoa não disse.
-- quantidade: quantas dezenas listar ou quantos jogos montar. Omita se a pessoa não disse.
-- base, em gerar_jogos: a ideia pedida; "padrao_lotoia" quando a pessoa não disser no que se basear.
+- ordem, em frequencia: "mais" ou "menos"; nas outras consultas, "{NOT_SAID}".
+- concursos: quantos concursos recentes olhar; 0 se a pessoa não disse.
+- quantidade: quantas dezenas listar ou quantos jogos montar; 0 se a pessoa não disse.
+- base, em gerar_jogos: "mais_saem" (mais saem, mais sorteadas, quentes), "menos_saem" (menos saem, frias),
+  "mais_atrasadas", ou "padrao_lotoia" só se a pessoa pedir o padrão da LotoIA. Se ela não disser no que
+  se basear, e nas outras consultas, "{NOT_SAID}".
 - dezenas: em gerar_jogos, as dezenas fixas. excluir: as que não podem entrar.
 - tamanho: dezenas por jogo, se a pessoa disse.
 - concurso: número do concurso em resultado. Omita para o último.
 - padrao: {"; ".join(f"{key} = {label}" for key, label in QUERY_LABELS.items())}.
 
-Se vier uma pergunta anterior, use-a só para completar a atual ("e nos últimos 50?")."""
+Se vier uma pergunta anterior, use-a só para completar a atual ("e nos últimos 50?").
+
+Exemplo: "faça um jogo de 15 dezenas baseado nos números que mais saem" é gerar_jogos com base mais_saem,
+quantidade 1, tamanho 15, concursos 0 e ordem {NOT_SAID}."""
 
 
 class GeminiError(RuntimeError):
