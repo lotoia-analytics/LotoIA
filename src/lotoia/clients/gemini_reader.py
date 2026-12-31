@@ -196,6 +196,7 @@ Significado:
   frequência, duplas e trios (junte-a com ela mesma com a.dezena < b.dezena).
 - dezenas: as 25 dezenas do volante; par, primo, fibonacci e moldura são 0 ou 1.
 - premios: por concurso e acertos (11 a 15). Concurso sem prêmio gravado não aparece nela.
+  Quando ninguém acertou, ganhadores é 0 e valor é NULL.
 
 Regras:
 - "Último" é o maior concurso. "Últimos N" são os N maiores.
@@ -210,6 +211,12 @@ Regras:
 - Intervalo ou sequência: mostre também o primeiro e o último concurso, em "do_concurso" e "ao_concurso", e todos os
   empatados. Conte também o trecho ainda aberto. Modelo, para o maior intervalo sem a dezena 13:
   {GAP_EXAMPLE}
+- Menor prêmio, prêmio médio ou lista por valor: quem não teve ganhador fica fora do valor, mas é contado, com o
+  mesmo período e os mesmos acertos, na coluna "concursos_sem_ganhador". Modelos, para 15 acertos:
+  SELECT avg(valor) AS valor_medio, count(valor) AS concursos_com_ganhador,
+    sum(ganhadores = 0) AS concursos_sem_ganhador FROM premios WHERE acertos = 15
+  SELECT concurso, valor, ganhadores, (SELECT sum(ganhadores = 0) FROM premios WHERE acertos = 15)
+    AS concursos_sem_ganhador FROM premios WHERE acertos = 15 AND valor IS NOT NULL ORDER BY valor LIMIT 1
 - Uma dupla, um trio ou um grupo numa coluna só se chama "dupla", "trio" ou "grupo", nunca "dezena".
 - Uma dezena que não saiu nenhuma vez também conta: parta da tabela dezenas quando isso importar.
 

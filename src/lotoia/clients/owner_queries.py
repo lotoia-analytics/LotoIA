@@ -511,7 +511,7 @@ def _free_query(text: str, previous: str, writer: Callable[..., dict[str, Any]],
 def _free_value(column: str, value: Any) -> str:
     name = column.lower()
     if value is None:
-        return "sem dado"
+        return "sem valor" if "valor" in name or "premio" in name else "sem dado"
     if isinstance(value, int | float):
         if "valor" in name or "premio" in name:
             return format_brl(float(value))
